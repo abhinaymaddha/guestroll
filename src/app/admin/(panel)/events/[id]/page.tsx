@@ -11,7 +11,11 @@ import { purgeDate } from "@/lib/retention";
 import { listExports, toCloudExportDto } from "@/lib/cloud/export";
 import { getCloudSettings } from "@/lib/cloud/settings";
 import { listShareLinks, toShareDto } from "@/lib/shares";
-import { countFavorites, countPending } from "@/lib/photos";
+import { countFavorites, countPending, countPendingInScope, countVisiblePhotos } from "@/lib/photos";
+import { SupportCard } from "@/components/support/SupportCard";
+import { config } from "@/lib/config";
+import { supportLinks } from "@/lib/support";
+import { supportCardMoment } from "@/lib/supportPrompt";
 import { listSpots } from "@/lib/spots";
 import { EventTheme } from "@/components/EventTheme";
 import { buttonClass } from "@/components/ui";
@@ -40,6 +44,16 @@ export default async function EventPage({ params, searchParams }: Props) {
   // Each tab computes what it shows; the badge only needs the pending count.
   const pending = countPending(event.id);
   const spots = tab === "photos" || tab === "stats" || tab === "share" ? listSpots(event.id) : [];
+  const support = tab === "share" ? supportLinks(config.support) : [];
+  // Counted only when the card could show at all: an owner, support links on, an event over.
+  const supportMoment =
+    tab === "share" && support.length > 0 && admin.role === "owner" && event.endedAt !== null
+      ? supportCardMoment({ enabled: true, role: admin.role, demo: config.demo.enabled }, "eventEnded", {
+          events: [{ ended: true, visiblePhotos: countVisiblePhotos(event.id) }],
+          // This event's and every other one's: no card while any photo waits for approval.
+          pending: pending > 0 ? pending : countPendingInScope(admin.scope),
+        })
+      : null;
 
   return (
     <EventTheme color={event.accentColor}>
@@ -70,6 +84,8 @@ export default async function EventPage({ params, searchParams }: Props) {
           cloud={{ configured: getCloudSettings() !== null, exports: listExports(event.id).map(toCloudExportDto) }}
         />
       )}
+      {/* The event is over and went well: last on the Share tab, so nothing moves when it appears (lib/supportPrompt.ts). */}
+      {supportMoment && <SupportCard links={support} moment={supportMoment} className="mt-4" />}
       {tab === "settings" && (
         <div className="grid gap-x-10 md:grid-cols-[11rem_minmax(0,1fr)]">
           <SettingsOutline

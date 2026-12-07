@@ -4,8 +4,13 @@ import { EventList } from "@/components/admin/EventList";
 import { NeedsAttention } from "@/components/admin/NeedsAttention";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StatsPanel } from "@/components/admin/StatsPanel";
+import { SupportCard } from "@/components/support/SupportCard";
 import { buttonClass } from "@/components/ui";
+import { config } from "@/lib/config";
 import { needsAttention, pageEvents } from "@/lib/events";
+import { countVisibleByEvent } from "@/lib/photos";
+import { supportLinks } from "@/lib/support";
+import { supportCardMoment } from "@/lib/supportPrompt";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { getStats } from "@/lib/stats";
 import { requireAdminPage } from "@/lib/auth/guard";
@@ -18,6 +23,15 @@ export default async function DashboardPage() {
   const recent = pageEvents(admin.scope, { perPage: RECENT });
   const attention = needsAttention(admin.scope);
   const firstPending = attention.find((item) => item.pending > 0);
+  const stats = getStats(admin.scope);
+  const support = supportLinks(config.support);
+  const visible = countVisibleByEvent(recent.events.filter((e) => e.endedAt !== null).map((e) => e.id));
+  const supportMoment = supportCardMoment({ enabled: support.length > 0, role: admin.role, demo: config.demo.enabled }, "dashboard", {
+    events: recent.events.map((e) => ({ ended: e.endedAt !== null, visiblePhotos: visible.get(e.id) ?? 0 })),
+    // Every pending photo of the scope, ended events included: "Needs attention" leaves those out.
+    pending: stats.totals.pending,
+    busy: attention.length > 0,
+  });
   return (
     <>
       <PageHeader
@@ -46,8 +60,10 @@ export default async function DashboardPage() {
           <EventList events={recent.events} locale={locale} emptyHint={admin.role === "owner" ? undefined : t("admin.accounts.organizerEmpty")} />
         </section>
         <div className="order-3 lg:order-2">
-          <StatsPanel stats={getStats(admin.scope)} locale={locale} links={firstPending ? { pending: `/admin/events/${firstPending.id}?tab=photos` } : undefined} />
+          <StatsPanel stats={stats}locale={locale} links={firstPending ? { pending: `/admin/events/${firstPending.id}?tab=photos` } : undefined} />
         </div>
+        {/* Last, so nothing moves when it appears: see lib/supportPrompt.ts for when. */}
+        {supportMoment && <SupportCard links={support} moment={supportMoment} className="order-4" />}
       </div>
     </>
   );
