@@ -31,6 +31,51 @@ always run on their own at startup; take a backup first all the same
   | "media"` (`video: true` still means `"media"`), and `CaptureLink`,
   `FileKind` and `FileInputOptions` are exported. The `guest.takeMedia` string
   is gone, replaced by `guest.takeVideo`: a component that used it must switch.
+- Admin: deleting photos, messages, an event, a backup or an account, rotating
+  the guest link, ending the event and revoking links now ask in one dialog
+  that names the consequence, instead of a second click or a browser prompt.
+  Results of actions appear as a notice, with Undo after hiding visible photos
+  or changing favorites.
+- Admin: selects show a chevron, filters work with the arrow keys, and the
+  team page's event list can be searched.
+- Admin: the photos tab shows how many photos each filter holds, selects a
+  range with shift-click and a whole filter beyond the loaded page, and opens a
+  full-size review with keyboard shortcuts (approve, hide, favorite, delete,
+  next). Each photo is announced with who sent it, when and its state. On a
+  phone, the selection bar fits on one line, and a button on each photo opens
+  the review. Results of actions show inside the review, where Undo works.
+  Event settings stay disabled, saying they're loading, until the form can
+  take what's typed.
+- Admin: an event's tabs load only their own code. The photos and settings
+  tabs no longer download the chart library and the QR encoder (278 KB of
+  JavaScript, gzip, down to 160 KB), and only the active tab computes its data.
+  Tabs keep the scroll position and show when the next one is loading; admin
+  pages show their shape while they load, and an error keeps the menu with a
+  "Try again".
+- Admin: the stats chart of an event runs from its first upload to its last,
+  per hour up to 72 hours and per day beyond, instead of every hour since the
+  event was created. Months of album views made the stats page grow without
+  bound (300 KB of HTML at 300,000 views, now 77 KB).
+- Admin: the dashboard starts with what needs attention (photos to approve,
+  uploads closing within a day, events today), each linking to the place to
+  act. The pending figure and the pending badges of the event list open the
+  photos waiting.
+- Admin: the dashboard and `/api/admin/stats` answer in under 40 ms at 300,000
+  activity rows (185 ms and 173 ms before): one pass for the totals, a
+  series grouped on a new time index, and activity figures across events kept
+  30 seconds. The migration adds an index on `activity (created_at, type)`.
+- Admin: settings pages arrive with their data (backups, cloud, mail,
+  webhooks, two-step verification, updates, team) instead of loading it after
+  the page, so nothing pops in or shifts. The data page no longer lists the
+  whole storage on each visit: it shows an estimate from the database. The
+  share tab's gallery links and cloud exports come with the tab.
+- Admin: the last automatic backup says "Succeeded" or "Failed" instead of
+  borrowing the mail queue's words.
+- The standalone build no longer copies the whole project (83 MB down to 71
+  MB): a runtime file access in the backup scheduler made the bundler trace
+  every file.
+- Admin: on phones, the top bar's icon-only links and the sign-out button
+  keep their names for screen readers.
 
 ### Fixed
 
@@ -54,6 +99,15 @@ always run on their own at startup; take a backup first all the same
   the photo library instead, with no camera, and never asked for camera
   access. Chrome 132 or later is needed for the **Record a video** button;
   older Chromium-based browsers may still show the library there.
+- Admin: "Load more" in the photos and guestbook tabs reaches every item.
+  Photos uploaded in the same millisecond (parallel uploads, the photographer
+  import) were skipped at page boundaries. The admin API adds `nextCursorId`.
+- Admin: bulk actions on more than 500 photos or messages go through in full,
+  and the result says how many changed, or where it stopped. A list that fails
+  to load says so, with a retry, instead of showing "No photos here.".
+- Admin: failures are no longer silent. Deleting an event that the server
+  refused no longer leaves the page as if it worked, and "Copied" only shows
+  when the clipboard accepted the text.
 
 ## [0.6.2] - 2026-10-22
 

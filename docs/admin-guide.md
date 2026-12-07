@@ -6,10 +6,16 @@ works on a phone, but it's most comfortable on a laptop.
 
 ## Dashboard
 
-Totals across every event: photos, guests who sent at least one photo, page
-views, downloads, storage used and photos waiting for approval. Below: uploads
-per day over the last 30 days, the five most active photographers, and the
-latest events.
+**Needs attention** comes first, when something does: events with photos
+waiting for approval (each count opens them), events whose uploads close within
+24 hours, and events happening today.
+
+Then totals across every event: photos, guests who sent at least one photo,
+page views, downloads, storage used and photos waiting for approval (a link to
+the first event with some). Below: uploads per day over the last 30 days, the
+five most active photographers, and the latest events. On a phone, the latest
+events come before the figures. Views and downloads on the dashboard can lag
+by up to 30 seconds; pending photos are always current.
 
 ## Events
 
@@ -23,16 +29,29 @@ The contact sheet of everything guests sent, newest first.
 
 - Filter by **All**, **Pending**, **Visible**, **Hidden** or **Favorites**, by
   challenge when the event has some, and by place when it has QR codes per table.
+  Each filter shows how many photos it holds.
 - **Blurry** and **Duplicates** list what the server spotted from the pixels:
   photos much less sharp than the rest of the event, and photos that repeat an
   earlier one (a burst, the same shot sent twice; the first of a series isn't
   marked). A small icon flags them on every view. They're hints: nothing is
   hidden or deleted without you. Photos sent before this version are analysed
   in the background, a few at a time.
-- Tap photos to select them, then **Approve**, **Hide**, **Favorite**,
-  **Unfavorite** or **Delete** from the bar at the bottom. Hidden photos disappear for the guest who took them too,
-  and leave the live wall; deleted photos are removed from disk.
-- **Download ZIP** gets every visible photo at full resolution, named
+- Tap photos to select them (shift-click selects a range), then **Approve**,
+  **Hide**, **Favorite**, **Unfavorite** or **Delete** from the bar at the
+  bottom. **Select all** takes every photo of the filter, loaded or not, up to
+  5,000 (past that, the button reads **Select the first 5,000** and says so).
+  Hidden photos disappear for the guest who took them too, and leave the live
+  wall; deleted photos are removed from disk. Delete asks first; hiding
+  visible photos and favorites can be undone from the notice.
+- The ⤢ button on a photo (or a double-click, or Enter) reviews it full size, one at a
+  time: **A** approves, **H** hides, **F** marks a favorite, **Delete**
+  deletes (after confirming), ← and → move. After an action, the next photo
+  comes up. Results and **Undo** show inside the review.
+- On the sheet, the arrow keys move between photos, Space or **X** selects,
+  and the same letters act on the selection (nothing selected: they do nothing,
+  so a stray key changes no photo; Delete still asks first), with Escape to
+  clear it. **Keyboard shortcuts** under the filters lists them.
+- **Download** → **Download ZIP** gets every visible photo at full resolution, named
   `0001-camille-1a2b3c4d.jpg` so they sort in the order they were taken.
   The archive streams, so even a multi-gigabyte album starts downloading
   immediately.
@@ -60,9 +79,12 @@ written for you). The end-of-event summary counts them.
 
 ### Stats
 
-Uploads per hour over the event (a party lasts a night, so hours are the
-useful unit), page views, downloads, wrong access codes, top photographers,
-and photos per challenge.
+Uploads over the event, page views, downloads, wrong access codes, top
+photographers, and photos per challenge. The chart runs from the first upload
+to the last: per hour when that fits in 72 hours (a party lasts a night, so
+hours are the useful unit), per day otherwise, over the last 90 days of
+uploads at most. Views that keep coming after the event count in the totals,
+not in the chart. **Show as a table** lists the same numbers.
 
 ### QR & sharing
 

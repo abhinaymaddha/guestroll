@@ -1,13 +1,14 @@
 "use client";
 
 import { Plus, Send, Webhook as WebhookIcon } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { useT } from "@/components/I18nProvider";
-import { Badge, Button, EmptyState, Field, Input, SegmentedControl, Switch } from "@/components/ui";
+import { Badge, Button, EmptyState, Field, Input, SegmentedControl, Switch, useConfirm } from "@/components/ui";
 import { SettingsSection } from "./settings/SettingsSection";
 import { ApiError, api } from "@/lib/client/api";
 import { errorText } from "@/lib/i18n/errors";
 import { WEBHOOK_KINDS, WEBHOOK_TYPES, type WebhookDto, type WebhookType } from "@/lib/webhooks/types";
+import { useReportError } from "./useAction";
 
 interface Delivery {
   id: string;
@@ -36,16 +37,17 @@ const PLACEHOLDERS: Record<WebhookType, string> = {
 };
 
 /** Alerts to ntfy, Discord, Slack or any JSON endpoint, in addition to email. */
-export function WebhookSettings({ locale }: { locale: string }) {
+export function WebhookSettings({ locale, initial }: { locale: string; initial: { webhooks: WebhookDto[]; deliveries: Delivery[] } }) {
   const t = useT();
-  const [hooks, setHooks] = useState<WebhookDto[] | null>(null);
-  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const report = useReportError();
+  const [hooks, setHooks] = useState<WebhookDto[]>(initial.webhooks);
+  const [deliveries, setDeliveries] = useState<Delivery[]>(initial.deliveries);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [testResult, setTestResult] = useState<{ id: string; ok: boolean; text: string } | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   const load = useCallback(
     () =>
@@ -54,12 +56,9 @@ export function WebhookSettings({ locale }: { locale: string }) {
           setHooks(d.webhooks);
           setDeliveries(d.deliveries);
         })
-        .catch(() => {}),
-    [],
+        .catch(report),
+    [report],
   );
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   function open(hook?: WebhookDto) {
     setErrors({});
@@ -92,37 +91,40 @@ export function WebhookSettings({ locale }: { locale: string }) {
   }
 
   async function remove(id: string) {
-    if (confirm !== id) return setConfirm(id);
-    await api(`/api/admin/webhooks/${id}`, { method: "DELETE" }).catch(() => {});
-    setConfirm(null);
+    if (!(await confirm({ title: t("admin.webhooks.confirmDelete"), confirmLabel: t("admin.webhooks.deleteButton"), tone: "danger" }))) return;
+    const res = await api(`/api/admin/webhooks/${id}`, { method: "DELETE" }).then(
+      () => true,
+      (err: unknown) => (report(err), false),
+    );
+    if (!res) return;
     setEditing(null);
     await load();
   }
 
   const time = (ms: number) => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(ms));
-  const nameOf = (id: string) => hooks?.find((h) => h.id === id)?.name ?? "—";
+  const nameOf = (id: string) => hooks.find((h) => h.id === id)?.name ?? "—";
 
   const form = (
     <form onSubmit={save} className="space-y-4 rounded-lg p-3 ring-1 ring-line">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("admin.webhooks.name")} error={errors.name && t("admin.accounts.errors.invalid")}>
-          {(id) => <Input id={id} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={t("admin.webhooks.namePlaceholder")} maxLength={60} required />}
+          {(field) => <Input {...field} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={t("admin.webhooks.namePlaceholder")} maxLength={60} required />}
         </Field>
         <div className="space-y-1.5">
           <p className="text-sm font-medium">{t("admin.webhooks.type")}</p>
-          <SegmentedControl name={t("admin.webhooks.type")} value={draft.type} options={WEBHOOK_TYPES} onChange={(type) => setDraft({ ...draft, type })} label={(v) => t(`admin.webhooks.types.${v}`)} />
+          <SegmentedControl composite name={t("admin.webhooks.type")} value={draft.type} options={WEBHOOK_TYPES} onChange={(type) => setDraft({ ...draft, type })} label={(v) => t(`admin.webhooks.types.${v}`)} />
         </div>
         <div className="sm:col-span-2">
           <Field label={t("admin.webhooks.url")} hint={editing !== "new" ? t("admin.webhooks.urlKept") : t(`admin.webhooks.urlHints.${draft.type}`)} error={errors.url && t("admin.accounts.errors.invalid")}>
-            {(id, describedBy) => (
-              <Input id={id} aria-describedby={describedBy} type="url" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} placeholder={PLACEHOLDERS[draft.type]} required={editing === "new"} autoComplete="off" />
+            {(field) => (
+              <Input {...field} type="url" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} placeholder={PLACEHOLDERS[draft.type]} required={editing === "new"} autoComplete="off" />
             )}
           </Field>
         </div>
         {draft.type === "json" && (
           <div className="sm:col-span-2">
             <Field label={t("admin.webhooks.secret")} hint={t("admin.webhooks.secretHint")}>
-              {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={draft.secret} onChange={(e) => setDraft({ ...draft, secret: e.target.value })} autoComplete="off" />}
+              {(field) => <Input {...field} value={draft.secret} onChange={(e) => setDraft({ ...draft, secret: e.target.value })} autoComplete="off" />}
             </Field>
           </div>
         )}
@@ -149,8 +151,8 @@ export function WebhookSettings({ locale }: { locale: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>
           {editing !== "new" && editing && (
-            <Button size="sm" variant={confirm === editing ? "danger" : "ghost"} onClick={() => remove(editing)} onBlur={() => setConfirm(null)}>
-              {confirm === editing ? t("admin.webhooks.confirmDelete") : t("admin.accounts.delete")}
+            <Button size="sm" variant="ghost" onClick={() => remove(editing)}>
+              {t("admin.accounts.delete")}
             </Button>
           )}
         </span>
@@ -177,8 +179,8 @@ export function WebhookSettings({ locale }: { locale: string }) {
       )}
 
       {editing === "new" && form}
-      {hooks && hooks.length === 0 && editing !== "new" && <EmptyState className="py-6">{t("admin.webhooks.empty")}</EmptyState>}
-      {hooks && hooks.length > 0 && (
+      {hooks.length === 0 && editing !== "new" && <EmptyState className="py-6">{t("admin.webhooks.empty")}</EmptyState>}
+      {hooks.length > 0 && (
         <ul role="list" className="divide-y divide-line rounded-lg ring-1 ring-line">
           {hooks.map((hook) =>
             editing === hook.id ? (

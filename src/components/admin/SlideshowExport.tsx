@@ -13,15 +13,18 @@ type Size = keyof typeof SIZES;
 async function listPhotos(eventId: string, favorites: boolean): Promise<PhotoDto[]> {
   const out: PhotoDto[] = [];
   let before: number | null = null;
+  let beforeId: string | null = null;
   do {
     const query = new URLSearchParams({ status: "visible" });
     if (favorites) query.set("favorites", "1");
     if (before) query.set("before", String(before));
+    if (beforeId) query.set("beforeId", beforeId);
     const res = await fetch(`/api/admin/events/${eventId}/photos?${query}`);
     if (!res.ok) break;
-    const page = (await res.json()) as { photos: PhotoDto[]; nextCursor: number | null };
+    const page = (await res.json()) as { photos: PhotoDto[]; nextCursor: number | null; nextCursorId?: string | null };
     out.push(...page.photos);
     before = page.nextCursor;
+    beforeId = page.nextCursorId ?? null;
   } while (before && out.length < MAX_PHOTOS);
   // Oldest first: the video tells the evening in order.
   return out.slice(0, MAX_PHOTOS).reverse();
@@ -128,6 +131,7 @@ export function SlideshowExport({ eventId, eventName, eventDate, accent, hasFavo
         }
         const time = f / FPS;
         const shot = shotAt(time, tl);
+        // Pixels of the exported video, not UI: the same black in both themes.
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, width, height);
         if (shot.kind === "title") {
@@ -182,10 +186,10 @@ export function SlideshowExport({ eventId, eventName, eventDate, accent, hasFavo
       <div className="grid gap-5 md:grid-cols-[1fr_10rem]">
         <div className="space-y-2">
           <p className="text-sm font-medium">{t("admin.slideshow.format")}</p>
-          <SegmentedControl name={t("admin.slideshow.format")} value={size} options={["landscape", "portrait"] as const} onChange={setSize} label={(v) => t(`admin.slideshow.formats.${v}`)} />
+          <SegmentedControl composite name={t("admin.slideshow.format")} value={size} options={["landscape", "portrait"] as const} onChange={setSize} label={(v) => t(`admin.slideshow.formats.${v}`)} />
         </div>
         <Field label={t("admin.wallSettings.seconds")}>
-          {(id) => <Input id={id} type="number" min={2} max={8} value={perPhoto} onChange={(e) => setPerPhoto(Math.min(8, Math.max(2, Number(e.target.value) || 4)))} />}
+          {(field) => <Input {...field} type="number" min={2} max={8} value={perPhoto} onChange={(e) => setPerPhoto(Math.min(8, Math.max(2, Number(e.target.value) || 4)))} />}
         </Field>
       </div>
       {hasFavorites && <Switch label={t("admin.wallSettings.favoritesOnly")} checked={favorites} onChange={setFavorites} />}

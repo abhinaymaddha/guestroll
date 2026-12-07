@@ -2,50 +2,42 @@
 
 import { Download, RotateCcw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useT } from "@/components/I18nProvider";
-import { Badge, Button, buttonClass, Field, Input, Select, StatusMessage, Switch } from "@/components/ui";
+import { Badge, Button, buttonClass, Field, Input, Select, StatusMessage, Switch, useConfirm } from "@/components/ui";
 import { ApiError, api } from "@/lib/client/api";
+import { errorText } from "@/lib/i18n/errors";
 import { formatBytes } from "@/lib/format";
 import { SettingsSection } from "./settings/SettingsSection";
+import { useAction } from "./useAction";
 
-interface State {
-  schedule: { enabled: boolean; cron: string; keep: number };
-  scheduleFromEnv: boolean;
-  target: string;
-  lastRun: { at: number; ok: boolean; name?: string; bytes?: number; error?: string } | null;
-  nextRun: number | null;
-  stored: { name: string; bytes: number }[];
-}
+import type { BackupState as State } from "@/lib/backupTypes";
 
 // Common schedules, so most owners never write a cron expression.
 const PRESETS = ["0 3 * * *", "0 */6 * * *", "0 3 * * 1", "custom"] as const;
 
 /** Backups on a schedule to a folder or a bucket, the newest kept, each one restorable. */
-export function ScheduledBackups({ locale }: { locale: string }) {
+export function ScheduledBackups({ locale, initial }: { locale: string; initial: State }) {
   const t = useT();
   const router = useRouter();
-  const [state, setState] = useState<State | null>(null);
-  const [draft, setDraft] = useState<State["schedule"] | null>(null);
+  const [state, setState] = useState<State>(initial);
+  const [draft, setDraft] = useState<State["schedule"]>(initial.schedule);
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const action = useAction();
 
+  // After a change: the same state without walking the storage again.
   const load = useCallback(
     () =>
-      api<State>("/api/admin/backup")
+      api<State>("/api/admin/backup?light=1")
         .then((data) => {
           setState(data);
           setDraft(data.schedule);
         })
-        .catch(() => {}),
-    [],
+        .catch((err: unknown) => setMessage({ ok: false, text: errorText(t, err instanceof ApiError ? err.code : undefined) })),
+    [t],
   );
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (!state || !draft) return null;
   const when = (ms: number) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
   const preset = (PRESETS as readonly string[]).includes(draft.cron) ? draft.cron : "custom";
 
@@ -74,15 +66,22 @@ export function ScheduledBackups({ locale }: { locale: string }) {
   }
 
   async function remove(name: string) {
-    if (confirm !== `delete:${name}`) return setConfirm(`delete:${name}`);
-    setConfirm(null);
-    await api(`/api/admin/backup/stored/${name}`, { method: "DELETE" }).catch(() => {});
-    await load();
+    if (!(await confirm({ title: t("admin.backup.deleteTitle", { name }), body: t("admin.confirm.irreversible"), confirmLabel: t("admin.backup.delete"), tone: "danger" }))) return;
+    const res = await action.run(() => api(`/api/admin/backup/stored/${name}`, { method: "DELETE" }));
+    if (res.ok) await load();
   }
 
   async function restore(name: string) {
-    if (confirm !== `restore:${name}`) return setConfirm(`restore:${name}`);
-    setConfirm(null);
+    const word = t("admin.backup.restoreWord");
+    const ok = await confirm({
+      title: t("admin.backup.restoreTitle", { name }),
+      body: t("admin.backup.restoreHint"),
+      confirmLabel: t("admin.backup.confirmRestore"),
+      tone: "danger",
+      requireText: word,
+      requireLabel: t("admin.backup.restoreType", { word }),
+    });
+    if (!ok) return;
     setBusy(`restore:${name}`);
     try {
       await api(`/api/admin/backup/stored/${name}/restore`, { method: "POST" });
@@ -104,8 +103,8 @@ export function ScheduledBackups({ locale }: { locale: string }) {
           {draft.enabled && (
             <div className="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
               <Field label={t("admin.backup.when")}>
-                {(id) => (
-                  <Select id={id} value={preset} onChange={(e) => setDraft({ ...draft, cron: e.target.value === "custom" ? draft.cron : e.target.value })}>
+                {(field) => (
+                  <Select {...field} value={preset} onChange={(e) => setDraft({ ...draft, cron: e.target.value === "custom" ? draft.cron : e.target.value })}>
                     {PRESETS.map((p) => (
                       <option key={p} value={p}>
                         {t(`admin.backup.presets.${p === "custom" ? "custom" : p === "0 3 * * *" ? "daily" : p === "0 */6 * * *" ? "sixHours" : "weekly"}`)}
@@ -115,10 +114,10 @@ export function ScheduledBackups({ locale }: { locale: string }) {
                 )}
               </Field>
               <Field label={t("admin.backup.cron")} hint={t("admin.backup.cronHint")}>
-                {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={draft.cron} onChange={(e) => setDraft({ ...draft, cron: e.target.value })} className="font-mono" />}
+                {(field) => <Input {...field} value={draft.cron} onChange={(e) => setDraft({ ...draft, cron: e.target.value })} className="font-mono" />}
               </Field>
               <Field label={t("admin.backup.keep")}>
-                {(id) => <Input id={id} type="number" min={1} max={365} value={draft.keep} onChange={(e) => setDraft({ ...draft, keep: Number(e.target.value) || 1 })} />}
+                {(field) => <Input {...field} type="number" min={1} max={365} value={draft.keep} onChange={(e) => setDraft({ ...draft, keep: Number(e.target.value) || 1 })} />}
               </Field>
             </div>
           )}
@@ -140,7 +139,7 @@ export function ScheduledBackups({ locale }: { locale: string }) {
         {state.lastRun && (
           <span className="flex items-center gap-2">
             {t("admin.backup.lastRun", { date: when(state.lastRun.at) })}
-            <Badge tone={state.lastRun.ok ? "ok" : "danger"}>{state.lastRun.ok ? t("admin.mail.status.sent") : t("admin.mail.status.failed")}</Badge>
+            <Badge tone={state.lastRun.ok ? "ok" : "danger"}>{t(state.lastRun.ok ? "admin.backup.lastRunOk" : "admin.backup.lastRunFailed")}</Badge>
           </span>
         )}
         {state.nextRun && <span>{t("admin.backup.nextRun", { date: when(state.nextRun) })}</span>}
@@ -157,11 +156,11 @@ export function ScheduledBackups({ locale }: { locale: string }) {
               <a href={`/api/admin/backup/stored/${b.name}`} className={buttonClass("ghost", "sm")} aria-label={t("admin.backup.download")}>
                 <Download className="size-4" aria-hidden />
               </a>
-              <Button size="sm" variant={confirm === `restore:${b.name}` ? "danger" : "ghost"} onClick={() => restore(b.name)} onBlur={() => setConfirm(null)} loading={busy === `restore:${b.name}`}>
+              <Button size="sm" variant="ghost" onClick={() => restore(b.name)} loading={busy === `restore:${b.name}`}>
                 <RotateCcw className="size-4" aria-hidden />
-                {confirm === `restore:${b.name}` ? t("admin.backup.confirmRestore") : t("admin.backup.restore")}
+                {t("admin.backup.restore")}
               </Button>
-              <Button size="sm" variant={confirm === `delete:${b.name}` ? "danger" : "ghost"} onClick={() => remove(b.name)} onBlur={() => setConfirm(null)} aria-label={t("guestbook.delete")}>
+              <Button size="sm" variant="ghost" onClick={() => remove(b.name)} disabled={action.pending} aria-label={t("admin.backup.delete")}>
                 <Trash2 className="size-4" aria-hidden />
               </Button>
             </li>

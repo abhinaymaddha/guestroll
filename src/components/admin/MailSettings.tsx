@@ -1,7 +1,7 @@
 "use client";
 
 import { RotateCcw, Send } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { useT } from "@/components/I18nProvider";
 import { Badge, Button, Field, Input, StatusMessage, Switch, PasswordInput } from "@/components/ui";
 import { SettingsSection } from "./settings/SettingsSection";
@@ -10,6 +10,7 @@ import { errorText } from "@/lib/i18n/errors";
 import type { MessageKey } from "@/lib/i18n/translate";
 import type { OutboxSummary } from "@/lib/mail/outbox";
 import type { AlertSettings } from "@/lib/mail/settings";
+import { useReportError } from "./useAction";
 
 interface MailState {
   smtp: { source: "env" | "admin" | "none"; host: string; port: number; secure: boolean; user: string; from: string; hasPassword: boolean };
@@ -27,24 +28,21 @@ const ALERTS: { key: keyof AlertSettings; label: MessageKey }[] = [
 ];
 
 /** SMTP connection, alert recipient and choices, and the outgoing queue. */
-export function MailSettings({ locale }: { locale: string }) {
+export function MailSettings({ locale, initial }: { locale: string; initial: MailState }) {
   const t = useT();
-  const [state, setState] = useState<MailState | null>(null);
+  const report = useReportError();
+  const [state, setState] = useState<MailState>(initial);
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState<"save" | "test" | "retry" | null>(null);
 
-  const load = useCallback(() => api<MailState>("/api/admin/mail").then(setState).catch(() => {}), []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (!state) return null;
+  // After a change (the outbox moves, a saved field normalizes): the page's data again.
+  const load = useCallback(() => api<MailState>("/api/admin/mail").then(setState).catch(report), [report]);
   const fieldError = (key: string) => (errors[key] ? t(key === "password" ? "admin.mail.passwordAgain" : "errors.invalidField") : undefined);
   const fromEnv = state.smtp.source === "env";
   const setSmtp = <K extends keyof MailState["smtp"]>(key: K, value: MailState["smtp"][K]) =>
-    setState((s) => (s ? { ...s, smtp: { ...s.smtp, [key]: value } } : s));
+    setState((s) => ({ ...s, smtp: { ...s.smtp, [key]: value } }));
 
   async function save(e?: FormEvent, alerts = state!.alerts) {
     e?.preventDefault();
@@ -87,7 +85,7 @@ export function MailSettings({ locale }: { locale: string }) {
 
   async function retry() {
     setBusy("retry");
-    await api("/api/admin/mail/retry", { method: "POST" }).catch(() => {});
+    await api("/api/admin/mail/retry", { method: "POST" }).catch(report);
     setBusy(null);
     await load();
   }
@@ -103,19 +101,18 @@ export function MailSettings({ locale }: { locale: string }) {
         ) : (
           <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
             <Field label={t("admin.mail.host")} error={fieldError("host")}>
-              {(id) => <Input id={id} value={state.smtp.host} onChange={(e) => setSmtp("host", e.target.value)} placeholder="smtp.example.com" autoComplete="off" />}
+              {(field) => <Input {...field} value={state.smtp.host} onChange={(e) => setSmtp("host", e.target.value)} placeholder="smtp.example.com" autoComplete="off" />}
             </Field>
             <Field label={t("admin.mail.port")} error={fieldError("port")}>
-              {(id) => <Input id={id} type="number" min={1} max={65535} value={state.smtp.port} onChange={(e) => setSmtp("port", Number(e.target.value))} />}
+              {(field) => <Input {...field} type="number" min={1} max={65535} value={state.smtp.port} onChange={(e) => setSmtp("port", Number(e.target.value))} />}
             </Field>
             <Field label={t("admin.mail.user")}>
-              {(id) => <Input id={id} value={state.smtp.user} onChange={(e) => setSmtp("user", e.target.value)} autoComplete="off" />}
+              {(field) => <Input {...field} value={state.smtp.user} onChange={(e) => setSmtp("user", e.target.value)} autoComplete="off" />}
             </Field>
             <Field label={t("admin.mail.password")} hint={state.smtp.hasPassword ? t("admin.mail.passwordKept") : undefined} error={fieldError("password")}>
-              {(id, describedBy) => (
+              {(field) => (
                 <PasswordInput
-                  id={id}
-                  aria-describedby={describedBy}
+                  {...field}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={state.smtp.hasPassword ? "••••••••" : ""}
@@ -125,7 +122,7 @@ export function MailSettings({ locale }: { locale: string }) {
             </Field>
             <div className="sm:col-span-2">
               <Field label={t("admin.mail.from")} error={fieldError("from")}>
-                {(id) => <Input id={id} value={state.smtp.from} onChange={(e) => setSmtp("from", e.target.value)} placeholder="Guestroll <photos@example.com>" />}
+                {(field) => <Input {...field} value={state.smtp.from} onChange={(e) => setSmtp("from", e.target.value)} placeholder="Guestroll <photos@example.com>" />}
               </Field>
             </div>
             <div className="sm:col-span-2">
@@ -135,10 +132,9 @@ export function MailSettings({ locale }: { locale: string }) {
         )}
 
         <Field label={t("admin.mail.adminEmail")} hint={state.adminEmailFromEnv ? t("admin.mail.adminEmailFromEnv") : undefined} error={fieldError("adminEmail")}>
-          {(id, describedBy) => (
+          {(field) => (
             <Input
-              id={id}
-              aria-describedby={describedBy}
+              {...field}
               type="email"
               value={state.adminEmail}
               disabled={state.adminEmailFromEnv}

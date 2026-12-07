@@ -1,165 +1,182 @@
 "use client";
 
-import { Download } from "lucide-react";
-import { useState } from "react";
-import { Lightbox } from "@/components/guest/Lightbox";
-import { PhotoGrid } from "@/components/guest/PhotoGrid";
+import dynamic from "next/dynamic";
+import { useMemo, useRef, useState } from "react";
 import { useT } from "@/components/I18nProvider";
-import { Button, buttonClass, EmptyState, SegmentedControl, Select } from "@/components/ui";
+import { Button, EmptyState, useNotice } from "@/components/ui";
 import type { Challenge } from "@/lib/challenges";
-import { api } from "@/lib/client/api";
+import { ApiError } from "@/lib/client/api";
+import { SELECT_MAX } from "@/lib/constants";
+import { errorText } from "@/lib/i18n/errors";
+import type { PhotoDto } from "@/lib/photos";
 import { ImportPhotos } from "./ImportPhotos";
+import { ListError } from "./ListError";
+import { ModerationGrid, type GridKey } from "./ModerationGrid";
+import { ModerationToolbar } from "./ModerationToolbar";
 import { SelectionBar, type BulkAction } from "./SelectionBar";
-import { useAdminPhotos, type PhotoFilter } from "./useAdminPhotos";
+import { matchesFilter, useAdminPhotos, type PhotoFilter } from "./useAdminPhotos";
+import { EFFECT, usePhotoActions } from "./usePhotoActions";
+import { useSelection } from "./useSelection";
 
-const FILTERS: PhotoFilter[] = ["all", "pending", "visible", "hidden", "favorites", "blurry", "duplicates"];
+// The review view loads on first use: most visits only select and act in bulk.
+const ReviewLightbox = dynamic(() => import("./ReviewLightbox").then((m) => m.ReviewLightbox));
 
-/** The contact sheet: filter, select, then approve, hide or delete in bulk. */
+/** The contact sheet: filter, select (click, shift-click, keys), review one by one, act in bulk. */
 export function ModerationPanel({ eventId, pendingCount, challenges = [], spots = [] }: { eventId: string; pendingCount: number; challenges?: Challenge[]; spots?: { id: string; label: string }[] }) {
   const t = useT();
+  const notice = useNotice();
   const [filter, setFilter] = useState<PhotoFilter>(pendingCount > 0 ? "pending" : "all");
   const [challengeId, setChallengeId] = useState("");
   const [spotId, setSpotId] = useState("");
-  const { photos, cursor, loading, setLoading, reload, loadMore } = useAdminPhotos(eventId, filter, challengeId, spotId);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [playing, setPlaying] = useState<number | null>(null);
+  const list = useAdminPhotos(eventId, filter, challengeId, spotId);
+  const photos = list.items;
+  const order = useMemo(() => photos.map((p) => p.id), [photos]);
+  const selection = useSelection(order);
+  const actions = usePhotoActions(eventId, filter, list);
+  const [review, setReview] = useState<number | null>(null);
+  // Stays mounted once opened, so closing it hands focus back to the photo.
+  const [reviewed, setReviewed] = useState(false);
+  const grid = useRef<HTMLUListElement>(null);
   // A video's poster is drawn by the guest's phone and can show anything: a
   // video is approved once watched, never on its poster alone.
   const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
   const [unwatched, setUnwatched] = useState(0);
+  // Pending videos among ids selected beyond the loaded pages ("select all").
+  const unloadedVideos = useRef<ReadonlySet<string>>(new Set());
+  const total = list.counts?.[filter] ?? photos.length;
 
-  const play = (index: number | null) => {
-    setPlaying(index);
+  const changeFilter = (apply: () => void) => {
+    selection.clear();
+    setReview(null);
+    apply();
+  };
+
+  const openReview = (index: number | null) => {
+    setReview(index);
+    if (index !== null) setReviewed(true);
     const photo = index === null ? undefined : photos[index];
     if (photo?.video) setWatched((w) => new Set(w).add(photo.id));
   };
 
-  const toggle = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  async function act(action: BulkAction) {
-    let ids = [...selected];
+  async function act(action: BulkAction, ids: string[]): Promise<boolean> {
     if (action === "approve") {
-      const blind = new Set(photos.filter((p) => p.video && p.status === "pending" && !watched.has(p.id)).map((p) => p.id));
+      const blind = new Set([...photos.filter((p) => p.video && p.status === "pending").map((p) => p.id), ...unloadedVideos.current].filter((id) => !watched.has(id)));
       setUnwatched(ids.filter((id) => blind.has(id)).length);
       ids = ids.filter((id) => !blind.has(id));
-      if (ids.length === 0) return;
     } else setUnwatched(0);
-    if (action === "delete" && !window.confirm(t("admin.moderation.deleteConfirm", { n: ids.length }))) return;
-    setBusy(true);
-    await api(`/api/admin/events/${eventId}/photos`, { body: { action, ids } }).catch(() => {});
-    setSelected(new Set());
-    setBusy(false);
-    await reload();
+    const ok = await actions.run(action, ids);
+    if (ok) selection.clear();
+    return ok;
   }
+
+  async function selectAll() {
+    if (selection.count > 0 && selection.count >= Math.min(total, photos.length)) return selection.clear();
+    if (!list.hasMore) return selection.selectAll(order);
+    try {
+      const { ids, pendingVideos } = await list.allIds();
+      unloadedVideos.current = new Set(pendingVideos);
+      selection.selectAll(ids);
+      if (ids.length < total) notice.show({ text: t("admin.moderation.selectedCapped", { n: ids.length.toLocaleString(), total: total.toLocaleString() }) });
+    } catch (error) {
+      notice.error(errorText(t, error instanceof ApiError ? error.code : undefined));
+    }
+  }
+
+  // A/H/F act on the selection only, so a stray key on a focused photo changes nothing;
+  // Delete asks first, and may act on the focused photo alone.
+  function onGridKey(key: GridKey, index: number) {
+    if (key === "clear") return selection.clear();
+    if (selection.count === 0 && key !== "delete") return;
+    const ids = selection.count > 0 ? [...selection.selected] : [photos[index].id];
+    const action: BulkAction = key === "favorite" ? (ids.every((id) => photos.find((p) => p.id === id)?.favorite) ? "unfavorite" : "favorite") : key;
+    void act(action, ids);
+  }
+
+  // After an action in review, move on: the photo left the list (same index) or stayed (next one).
+  async function reviewAction(action: BulkAction, photo: PhotoDto) {
+    const at = review ?? 0;
+    const stays = action !== "delete" && matchesFilter({ ...photo, ...EFFECT[action] }, filter);
+    if (!(await act(action, [photo.id]))) return;
+    setReview(stays ? at + 1 : at);
+  }
+  // Focus goes back to the sheet, on the photo that opened the review; if that one
+  // left the filter, on the photo now in its place, never on the page itself.
+  function closeReview() {
+    const at = review ?? 0;
+    setReview(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.tile !== undefined) return;
+      const tiles = grid.current?.querySelectorAll<HTMLElement>("[data-tile]");
+      if (tiles?.length) tiles[Math.min(at, tiles.length - 1)].focus();
+    });
+  }
+  // Past the last photo, the review is over.
+  const reviewIndex = review !== null && review < photos.length ? review : null;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          role="tabs"
-          name={t("admin.tabs.photos")}
-          value={filter}
-          options={FILTERS}
-          label={(f) => t(`admin.moderation.${f}`)}
-          onChange={(f) => {
-            setSelected(new Set());
-            setLoading(true);
-            setFilter(f);
-          }}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          {challenges.length > 0 && (
-            <Select
-              aria-label={t("admin.challenges.filter")}
-              value={challengeId}
-              onChange={(e) => {
-                setSelected(new Set());
-                setLoading(true);
-                setChallengeId(e.target.value);
-              }}
-              className="h-8 w-auto max-w-56 py-1 text-sm"
-            >
-              <option value="">{t("admin.challenges.allChallenges")}</option>
-              {challenges.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
-          )}
-          {spots.length > 0 && (
-            <Select
-              aria-label={t("admin.spots.filter")}
-              value={spotId}
-              onChange={(e) => {
-                setSelected(new Set());
-                setLoading(true);
-                setSpotId(e.target.value);
-              }}
-              className="h-8 w-auto max-w-56 py-1 text-sm"
-            >
-              <option value="">{t("admin.spots.allSpots")}</option>
-              {spots.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </Select>
-          )}
-          <ImportPhotos eventId={eventId} onImported={reload} />
-          {photos.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setSelected(selected.size === photos.length ? new Set() : new Set(photos.map((p) => p.id)))}>
-              {t("admin.moderation.selectAll")}
-            </Button>
-          )}
-          {filter === "favorites" && photos.length > 0 ? (
-            <a href={`/api/admin/events/${eventId}/archive?favorites=1`} className={buttonClass("secondary", "sm")}>
-              <Download className="size-4" aria-hidden />
-              {t("admin.moderation.downloadFavorites")}
-            </a>
-          ) : (
-            <a href={`/api/admin/events/${eventId}/archive`} className={buttonClass("secondary", "sm")}>
-              <Download className="size-4" aria-hidden />
-              {t("admin.moderation.downloadZip")}
-            </a>
-          )}
-        </div>
-      </div>
+      <ModerationToolbar
+        eventId={eventId}
+        filter={filter}
+        counts={list.counts}
+        onFilter={(f) => changeFilter(() => setFilter(f))}
+        challenges={challenges}
+        challengeId={challengeId}
+        onChallenge={(id) => changeFilter(() => setChallengeId(id))}
+        spots={spots}
+        spotId={spotId}
+        onSpot={(id) => changeFilter(() => setSpotId(id))}
+      >
+        <ImportPhotos eventId={eventId} onImported={list.reload} />
+        {photos.length > 0 && (
+          <Button size="sm" variant="ghost" onClick={selectAll} className="tabular-nums">
+            {list.hasMore && total > SELECT_MAX
+              ? t("admin.moderation.selectFirst", { n: SELECT_MAX.toLocaleString() })
+              : list.hasMore && total > photos.length
+                ? t("admin.moderation.selectAllCount", { n: total.toLocaleString() })
+                : t("admin.moderation.selectAll")}
+          </Button>
+        )}
+      </ModerationToolbar>
 
       {unwatched > 0 && (
         <p role="alert" className="text-sm font-medium text-danger">
           {t("admin.moderation.watchFirst", { n: unwatched })}
         </p>
       )}
-
       {(filter === "blurry" || filter === "duplicates") && <p className="text-sm text-ink-muted">{t("admin.moderation.flagHint")}</p>}
 
-      {!loading && photos.length === 0 ? (
+      {list.status === "error" ? (
+        <ListError message={t("admin.moderation.loadFailed")} code={list.error} onRetry={list.reload} />
+      ) : list.status === "ready" && photos.length === 0 ? (
         <EmptyState className="py-16">
           {t(filter === "favorites" ? "admin.moderation.noFavorites" : filter === "blurry" ? "admin.moderation.noBlurry" : filter === "duplicates" ? "admin.moderation.noDuplicates" : "admin.moderation.empty")}
         </EmptyState>
       ) : (
-        <PhotoGrid photos={photos} selected={selected} onToggle={toggle} onPlay={play} variant="sheet" />
+        <ModerationGrid
+          ref={grid}
+          photos={photos}
+          selected={selection.selected}
+          onToggle={(id, range) => (range ? selection.toggleRange(id) : selection.toggle(id))}
+          onOpen={openReview}
+          onPlay={openReview}
+          onKey={onGridKey}
+        />
       )}
 
-      {cursor !== null && (
-        <div className="flex justify-center">
-          <Button variant="secondary" onClick={loadMore} loading={loading}>
+      {list.status === "ready" && list.error && <ListError message={t("admin.moderation.loadMoreFailed")} code={list.error} onRetry={list.loadMore} />}
+      {list.hasMore && !list.error && (
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-sm text-ink-muted tabular-nums">{t("admin.moderation.showing", { n: photos.length, total })}</p>
+          <Button variant="secondary" onClick={list.loadMore} loading={list.loadingMore}>
             {t("common.loadMore")}
           </Button>
         </div>
       )}
 
-      {playing !== null && <Lightbox photos={photos} index={playing} onIndex={play} canDownload={() => true} />}
+      {reviewed && <ReviewLightbox photos={photos} index={reviewIndex} total={total} busy={actions.busy} onIndex={openReview} onClose={closeReview} onAction={reviewAction} />}
 
-      <SelectionBar count={selected.size} busy={busy} onAction={act} onClear={() => setSelected(new Set())} />
+      <SelectionBar count={selection.count} busy={actions.busy} onAction={(action) => void act(action, [...selection.selected])} onClear={selection.clear} />
     </div>
   );
 }
