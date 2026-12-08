@@ -1,23 +1,40 @@
 "use client";
 
 import { CalendarDays, LayoutDashboard, LogOut, Settings } from "lucide-react";
-import { LanguagePicker } from "@/components/LanguagePicker";
-import { Brand } from "@/components/Brand";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import type { Locale } from "@/lib/constants";
-import type { Theme } from "@/lib/theme/theme";
 import Link from "next/link";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { cn } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { useConfirmLeave } from "./UnsavedChanges";
 
-export function AdminNav({ appName, locale, theme, account }: { appName: string; locale: Locale; theme: Theme; account: { name: string; role: "owner" | "organizer" } }) {
+/** Whether a media query matches; false on the server (and so on the first paint). */
+function useMedia(query: string) {
+  return useSyncExternalStore(
+    (change) => {
+      const list = window.matchMedia(query);
+      list.addEventListener("change", change);
+      return () => list.removeEventListener("change", change);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+
+/**
+ * The top bar. What doesn't change with the page (the brand, the language and
+ * theme pickers, the account) is rendered on the server and handed in, so this
+ * component's script is only the links and signing out.
+ */
+export function AdminNav({ appName, brand, tools, account }: { appName: string; brand: ReactNode; tools: ReactNode; account: ReactNode }) {
   const t = useT();
   const pathname = usePathname();
   const router = useRouter();
   const confirmLeave = useConfirmLeave();
+  // Where a label is hidden (links below lg, signing out below xl), its tooltip says it instead.
+  const labelsShown = useMedia("(min-width: 64rem)");
+  const signOutShown = useMedia("(min-width: 80rem)");
 
   const links = [
     { href: "/admin", label: t("admin.dashboard"), icon: LayoutDashboard, active: pathname === "/admin" },
@@ -37,42 +54,36 @@ export function AdminNav({ appName, locale, theme, account }: { appName: string;
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
-        <Link href="/admin" aria-label={appName} className="mr-2 sm:mr-4">
-          <Brand name={appName} compact />
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-3 sm:gap-2 sm:px-8">
+        <Link href="/admin" aria-label={appName} className="mr-1 flex min-h-11 items-center rounded-md px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:mr-4">
+          {brand}
         </Link>
-        <nav className="flex flex-1 items-center gap-1 overflow-x-auto">
+        <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1">
           {links.map(({ href, label, icon: Icon, active }) => (
             <Link
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-[15px] transition-colors",
-                active ? "bg-sunken font-medium text-ink" : "text-ink-muted hover:text-ink",
-              )}
+              title={labelsShown ? undefined : label}
+              className={cn("nav-pill", active ? "bg-ink font-semibold text-canvas" : "text-ink-soft hover:bg-sunken hover:text-ink")}
             >
-              <Icon className="size-4" aria-hidden />
-              {/* Hidden on phones, still the link's name for screen readers. */}
-              <span className="sr-only sm:not-sr-only">{label}</span>
+              <Icon className="size-4.5 shrink-0" aria-hidden />
+              {/* Icon only below lg (German and French labels don't fit beside the pickers), still the link's name for screen readers. */}
+              <span className="sr-only lg:not-sr-only">{label}</span>
             </Link>
           ))}
         </nav>
         {/* On phones these live in Settings: the bar keeps its room for navigation. */}
-        <div className="hidden items-center gap-2 md:flex">
-          <LanguagePicker current={locale} />
-          <ThemeToggle initial={theme} />
-        </div>
-        <span className="hidden max-w-40 truncate text-sm text-ink-muted lg:inline" title={t(`admin.accounts.roles.${account.role}`)}>
-          {account.name}
-        </span>
+        <div className="hidden items-center gap-2 md:flex">{tools}</div>
+        {account}
         <button
           type="button"
           onClick={signOut}
-          className="flex items-center gap-2 rounded-md px-3 py-1.5 text-[15px] text-ink-muted hover:text-ink"
+          title={signOutShown ? undefined : t("admin.signOut")}
+          className="nav-pill text-ink-soft hover:bg-sunken hover:text-ink"
         >
-          <LogOut className="size-4" aria-hidden />
-          <span className="sr-only sm:not-sr-only">{t("admin.signOut")}</span>
+          <LogOut className="size-4.5 shrink-0" aria-hidden />
+          <span className="sr-only xl:not-sr-only">{t("admin.signOut")}</span>
         </button>
       </div>
     </header>

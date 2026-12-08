@@ -22,14 +22,21 @@ const TILES: { key: keyof Totals; label: MessageKey; bytes?: boolean }[] = [
 export function StatGrid({ totals, locale, links = {} }: { totals: Totals; locale: string; links?: Partial<Record<keyof Totals, string>> }) {
   const t = useT();
   return (
-    <dl className="grid grid-cols-2 border-y border-line sm:grid-cols-3 lg:grid-cols-6">
+    // One sheet ruled into figures: the hairlines are the sheet showing between tiles.
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line ring-1 ring-line sm:grid-cols-3 lg:grid-cols-6">
       {TILES.map(({ key, label, bytes }) => (
-        <div key={key} className="flex flex-col-reverse gap-0.5 border-line py-4 pr-4 lg:border-r lg:pl-4 lg:first:pl-0 lg:last:border-r-0">
-          <dt className="text-sm text-ink-muted">{t(label)}</dt>
-          <dd className="text-3xl font-semibold tabular-nums tracking-tight">
+        <div key={key} className="relative flex min-w-0 flex-col-reverse gap-1 bg-surface px-4 py-4 sm:px-5 sm:py-5">
+          <dt className="truncate text-sm text-ink-muted">{t(label)}</dt>
+          <dd className="font-display text-[2rem] leading-none tabular-nums">
             {links[key] ? (
-              <Link href={links[key]} className="underline decoration-line-2 decoration-2 underline-offset-4 hover:decoration-ink">
+              // The whole tile is the target (a full touch target), the figure keeps the underline.
+              <Link
+                href={links[key]}
+                className="underline decoration-line-2 decoration-2 underline-offset-4 after:absolute after:inset-0 hover:decoration-ink focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
+              >
                 {formatNumber(totals[key], locale)}
+                {/* The link's name is the whole figure ("12 pending"), not the number alone. */}
+                <span className="sr-only"> {t(label)}</span>
               </Link>
             ) : bytes ? (
               formatBytes(totals[key], locale)
