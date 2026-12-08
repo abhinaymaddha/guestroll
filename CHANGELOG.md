@@ -13,6 +13,43 @@ always run on their own at startup; take a backup first all the same
 
 ### Upgrading
 
+- **The admin now signs in with an email address and a password.** Sign in
+  with your account's email (any case). Nobody is locked out by the update:
+  an account that has no email yet keeps signing in with its **username**,
+  typed in the same field, and is asked after signing in to add one (*Later*
+  puts it off for the visit, a line under the navigation stays). Once it has
+  one, the username no longer signs it in. Password managers that saved your
+  username need the email instead.
+- **`ADMIN_EMAIL` is now also the first owner's sign-in address.** The
+  account named by `ADMIN_USERNAME` (`admin` by default) gets it at startup
+  while it has no email of its own, and only if no other account uses it:
+  with `ADMIN_EMAIL` set, sign in with that address. It never replaces an
+  address the account already has. It still is where alerts go.
+- **An `ADMIN_EMAIL` that isn't an email address is now ignored**, as if
+  unset: it is neither the owner's sign-in address nor where alerts go
+  (alerts fall back to the address set in the admin). The server keeps
+  running and logs one `[config] ADMIN_EMAIL must be an email address …`
+  warning at startup. Check that line after updating.
+- **Locked out?** The first owner's sign-in address is the `ADMIN_EMAIL`
+  value (unless changed in the admin since), and `ADMIN_PASSWORD` resets its
+  password on restart. See *Locked out of the admin* in the configuration
+  guide.
+- **One migration runs on its own at startup** (`0025_account_email_login`):
+  account emails are trimmed and lowercased, and an address may belong to one
+  account only. When several accounts shared one (in any case), nothing is
+  deleted: the oldest account keeps it, the others lose it and sign in with
+  their username until they add another. The startup log names each of them
+  once (`[accounts] … lost it`). Addresses kept count as confirmed (you set
+  them), as does the one `ADMIN_EMAIL` gives the first owner. The migration
+  also adds the columns for an address waiting for confirmation and marks
+  every existing account as having a password. Take a backup first, as usual.
+- The `POST /api/admin/login` body is now `{ email, password }`; `username` is
+  still read, as the old name of the field. Signing in with the password
+  alone only works for the first owner while it has no email. Creating an
+  account through the API requires `email`; `username` is optional.
+  `PATCH /api/admin/me` with a new `email` now answers `{ confirming: true }`
+  and keeps it as `pendingEmail` when email is set up; an owner can no longer
+  change their own address through `PATCH /api/admin/accounts/:id`.
 - **Anonymous statistics are ON by default after upgrading.** Once a day,
   the instance sends the project's maintainer a random identifier, the
   Guestroll version and the processor type (`amd64`, `arm64` or `other`),
@@ -23,7 +60,7 @@ always run on their own at startup; take a backup first all the same
   in **Admin → Settings → System** (remembered across restarts and upgrades),
   or `ANONYMOUS_STATS=false`, set before upgrading to send nothing at all.
   Like any setting, an invalid `ANONYMOUS_STATS` or `STATS_URL` stops the
-  server at startup with a `[config]` line naming it. No database migration.
+  server at startup with a `[config]` line naming it. They need no migration.
 
 ### Added
 
@@ -41,6 +78,31 @@ always run on their own at startup; take a backup first all the same
   `docs/security.md#anonymous-statistics`.
 
 ### Changed
+
+- **Email sign-in.** The sign-in page asks for an *Email address* (an email
+  field that password managers fill as the username) and a password, in the
+  five languages. A wrong password and an unknown address get the same
+  answer, *Wrong email or password*, in the same time. Rate limits count per
+  address, whatever its case or spaces.
+- **Every account has its own email**, required to create, invite or edit an
+  account, and refused when another account already uses it. **Settings →
+  Team** shows each account's address as the one it signs in with (an account
+  still without one says so), and no longer asks for a username. An
+  invitation's address is the one the person signs in with: the invitation
+  page shows it (read-only, saved by password managers) and only asks for a
+  password. **Your account** shows the address you sign in with.
+- **A new sign-in address is confirmed by email.** Changing your own address
+  asks for your current password (accounts created by single sign-on, which
+  have none, sign in through it again within 10 minutes instead). With email
+  set up, the new address waits until the link sent to it (single use, 24
+  hours) is opened, and the current address is told; a pending address signs
+  nothing in, blocks no one and is never used by single sign-on. Without
+  email, organizers ask an owner, who sets addresses in **Team**. The same
+  goes for the prompt shown to accounts without an address.
+- Two-step verification codes are labelled with the account's email in
+  authenticator apps (for codes set up from now on).
+- The demo signs in as `demo@example.com` / `guestroll-demo`; its address
+  can't be changed.
 
 - **The admin uses the whole screen.** The top bar and the pages are no
   longer held to a 72rem column: on a large screen they reach both edges with

@@ -63,3 +63,31 @@ describe("int (integer settings)", () => {
     expect((await import("@/lib/config")).config.maxUploadBytes).toBe(30 * 1024 * 1024);
   });
 });
+
+describe("ADMIN_EMAIL", () => {
+  it("is trimmed and lowercased: the owner may sign in with it", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_EMAIL", "  Host@Example.COM ");
+    expect((await import("@/lib/config")).config.adminEmail).toBe("host@example.com");
+    vi.resetModules();
+    vi.stubEnv("ADMIN_EMAIL", "   ");
+    expect((await import("@/lib/config")).config.adminEmail).toBe("");
+  });
+
+  it("is ignored, as if unset, with one warning when it isn't an email address", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const raw of ["host", "host@", "host@example", "a b@example.com"]) {
+      vi.resetModules();
+      delete (globalThis as { guestrollEmailWarned?: unknown }).guestrollEmailWarned;
+      vi.stubEnv("ADMIN_EMAIL", raw);
+      expect((await import("@/lib/config")).config.adminEmail).toBe("");
+      expect(warn).toHaveBeenLastCalledWith(`[config] ADMIN_EMAIL must be an email address (got "${raw}"): ignored, as if unset (no sign-in address, no alerts to it).`);
+    }
+    // Once per value: another bundle loading the module doesn't repeat it.
+    const calls = warn.mock.calls.length;
+    vi.resetModules();
+    await import("@/lib/config");
+    expect(warn.mock.calls.length).toBe(calls);
+    warn.mockRestore();
+  });
+});

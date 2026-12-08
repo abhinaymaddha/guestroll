@@ -81,9 +81,14 @@ formula (`=`, `+`, `-`, `@`) is kept as text.
   claim an account by setting its email there, and a stolen session can't
   link one to keep a way in. A new password, or an owner resetting the
   account's password or two-step verification, unlinks it. Matching by email is opt-in
-  (`OIDC_LINK_BY_EMAIL`, verified addresses only), never for owners, and never
-  moves an account already linked to another identity.
-- Accounts created by single sign-on get a random password nobody knows.
+  (`OIDC_LINK_BY_EMAIL`): only when the provider says the address is
+  verified **and** it is a confirmed sign-in address here (never one still
+  pending), never for owners, and never moves an account already linked to
+  another identity. An account created by single sign-on gets the provider's
+  address only when it is verified and no other account signs in with it.
+- Accounts created by single sign-on get a random password nobody knows, and
+  are marked as having none: to change their sign-in address, they sign in
+  through the provider again (within 10 minutes) instead of typing one.
   Guestroll's own two-step verification still applies after the provider.
 
 ## Cloud export
@@ -344,8 +349,35 @@ made later. `STATS_URL` points the statistics at another receiver.
 
 ## Authentication
 
+- People sign in with an **email address** and a password. Addresses are
+  stored trimmed and lowercase, one account per address (a unique index).
+  An account made before sign-in moved to the email keeps signing in with its
+  username only while it has no address; usernames can't contain `@`, so the
+  two never collide.
+- **Sign-in addresses are proven.** An address becomes a sign-in address only
+  when it was set by someone trusted (the operator through `ADMIN_EMAIL` or
+  before the upgrade, an owner in **Team**, an invitation sent to it and
+  accepted) or when its owner opened a link sent to it. Changing your own
+  address:
+  - asks for your current password, for every account that has one (linked to
+    single sign-on or not), so a stolen session alone can't move the account
+    to an attacker's address. An account created by single sign-on has no
+    password of its own (it is marked as such): it must have signed in
+    through its provider in the last 10 minutes instead;
+  - with email set up, keeps the new address **pending** and sends it a
+    single-use link, valid 24 hours, whose token is stored hashed (sha256)
+    and compared in constant time; the current address is told a change was
+    asked. At most 5 such links per account per hour. The link opens a page
+    with a button: a mail scanner opening it confirms nothing;
+  - without email, an organizer asks an owner (who sets it in **Team**); an
+    owner sets their own, after their password;
+  - in the demo, never.
+- A pending address signs nothing in, doesn't stop anyone else from using or
+  being invited at it, and is never used to link or create a single sign-on
+  account. So nobody can claim someone else's address ahead of them.
 - The first owner account (`admin`, or `ADMIN_USERNAME`) gets its password
-  from `ADMIN_PASSWORD`, or one generated on first start and printed once.
+  from `ADMIN_PASSWORD`, or one generated on first start and printed once,
+  and its sign-in address from `ADMIN_EMAIL` while it has none.
   There is no public sign-up page that a stranger could reach first: other
   accounts are created by an owner, with a generated password shown once.
 - **Owners** manage every event, the accounts, email and instance settings.
@@ -360,8 +392,9 @@ made later. `STATS_URL` points the statistics at another receiver.
   minutes. Ten single-use recovery codes (stored hashed) cover a lost phone;
   an owner can also reset another account's verification. Turning it off
   takes the password and a code.
-- A wrong username takes as long to refuse as a wrong password (a bcrypt
-  comparison runs either way), so usernames can't be probed by timing.
+- An unknown email gets the same answer as a wrong password (*Wrong email or
+  password*), and takes as long (a bcrypt comparison runs either way), so
+  addresses can't be probed by the answer or by timing.
 - Sessions are encrypted, `HttpOnly`, `SameSite=Lax`, `Secure` in production
   cookies (iron-session) that carry the account and its session version.
   Changing or resetting a password signs that account out everywhere;
@@ -374,7 +407,7 @@ made later. `STATS_URL` points the statistics at another receiver.
 
 | Limit | Default |
 |---|---|
-| Admin login | 5 wrong passwords per minute per address and username, 30 wrong passwords per minute per address, 30 attempts per minute per address (behind `TRUST_PROXY`) |
+| Admin login | 5 wrong passwords per minute per address and email (or username; any case and spaces count as one), 30 wrong passwords per minute per address, 30 attempts per minute per address (behind `TRUST_PROXY`) |
 | Access code | 10 attempts per minute per guest, 30 wrong codes per minute per event, in-flight guesses included |
 | Uploads | 30 per minute per guest, 300 per event, 120 per address (behind `TRUST_PROXY`), plus the per-guest quota |
 | Guestbook | 10 messages per minute per guest, 60 per event, 30 per address (behind `TRUST_PROXY`) |
@@ -386,7 +419,7 @@ made later. `STATS_URL` points the statistics at another receiver.
 Wrong codes and passwords are counted before they are checked, then given back
 when they turn out right: a burst of parallel guesses all counts. A successful
 sign-in only clears the limits of the account that signed in. There is no
-ceiling per username across addresses: anyone could then lock a known account
+ceiling per email across addresses: anyone could then lock a known account
 out from anywhere.
 
 Without `TRUST_PROXY`, every client looks like the same address to the app, so

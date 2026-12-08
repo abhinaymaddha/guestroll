@@ -344,30 +344,57 @@ export const outbox = sqliteTable(
  * People who sign in to the admin. Owners see and run everything; organizers
  * only the events assigned to them in `account_events`.
  */
-export const accounts = sqliteTable("accounts", {
-  id: text("id").primaryKey(),
-  /** Lowercase, what people type to sign in. */
-  username: text("username").notNull().unique(),
-  name: text("name").notNull().default(""),
-  /** Where this person's alerts and event summaries go (optional). */
-  email: text("email"),
-  passwordHash: text("password_hash").notNull(),
-  /** `issuer|subject` of the single sign-on identity linked to this account; null without one. */
-  oidcSubject: text("oidc_subject").unique(),
-  role: text("role", { enum: ["owner", "organizer"] }).notNull(),
-  /** Stored in the session cookie and bumped on password change: older cookies stop working. */
-  sessionVersion: integer("session_version").notNull().default(1),
-  lastLoginAt: integer("last_login_at"),
-  /** Two-step verification: the TOTP secret, sealed. Null when off. */
-  totpSecret: text("totp_secret"),
-  /** A secret being set up, sealed, until a first code confirms it. */
-  totpPending: text("totp_pending"),
-  /** The last step a code was accepted for: a code can't be used twice. */
-  totpLastStep: integer("totp_last_step"),
-  /** JSON array of hashed single-use recovery codes. */
-  recoveryCodes: text("recovery_codes"),
-  createdAt: integer("created_at").notNull().default(now),
-});
+export const accounts = sqliteTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    /**
+     * Lowercase, internal since sign-in moved to the email: what an account
+     * without an email (made before that) still signs in with, and what
+     * ADMIN_USERNAME names. Made from the email for new accounts.
+     */
+    username: text("username").notNull().unique(),
+    name: text("name").notNull().default(""),
+    /**
+     * What this person signs in with, and where their alerts and event
+     * summaries go. Trimmed, lowercase, unique. Null only on an account made
+     * before sign-in moved to the email (or one whose address an older
+     * account already had then), which signs in with its username.
+     */
+    email: text("email"),
+    /**
+     * A new address the account asked for itself, not confirmed yet: it signs
+     * nothing in, blocks no one and links no identity until the link sent to
+     * it is opened (`emailTokenHash`, sha256, until `emailTokenExpiresAt`).
+     */
+    pendingEmail: text("pending_email"),
+    emailTokenHash: text("email_token_hash"),
+    emailTokenExpiresAt: integer("email_token_expires_at"),
+    passwordHash: text("password_hash").notNull(),
+    /**
+     * False for an account created by single sign-on, whose password is a
+     * random one nobody knows: it re-authenticates through its provider. True
+     * again once a password is set for it.
+     */
+    passwordLogin: integer("password_login", { mode: "boolean" }).notNull().default(true),
+    /** `issuer|subject` of the single sign-on identity linked to this account; null without one. */
+    oidcSubject: text("oidc_subject").unique(),
+    role: text("role", { enum: ["owner", "organizer"] }).notNull(),
+    /** Stored in the session cookie and bumped on password change: older cookies stop working. */
+    sessionVersion: integer("session_version").notNull().default(1),
+    lastLoginAt: integer("last_login_at"),
+    /** Two-step verification: the TOTP secret, sealed. Null when off. */
+    totpSecret: text("totp_secret"),
+    /** A secret being set up, sealed, until a first code confirms it. */
+    totpPending: text("totp_pending"),
+    /** The last step a code was accepted for: a code can't be used twice. */
+    totpLastStep: integer("totp_last_step"),
+    /** JSON array of hashed single-use recovery codes. */
+    recoveryCodes: text("recovery_codes"),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("accounts_email_unique").on(t.email).where(sql`${t.email} is not null`)],
+);
 
 export const accountEvents = sqliteTable(
   "account_events",

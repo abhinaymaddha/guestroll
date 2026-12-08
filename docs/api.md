@@ -187,17 +187,18 @@ deletion, accounts and email settings are for owners (`403` otherwise).
 
 | Route | Body | Response |
 |---|---|---|
-| `POST /api/admin/login` | `{ username, password }` | `{ ok }`. Without `username`, the first owner (`ADMIN_USERNAME`). |
+| `POST /api/admin/login` | `{ email, password }` | `{ ok }`. `email` is case-insensitive; for an account without one yet, its username (`username` is accepted as the old name of the field). Without either, the first owner (`ADMIN_USERNAME`) while it has no email. An unknown email and a wrong password both answer `401 unauthorized`. |
 | `POST /api/admin/login/code` | `{ code }` (authenticator or recovery code) | `{ ok }`; required when login answered `{ codeRequired: true }` |
 | `GET /api/admin/me/two-factor` | | `{ enabled, recoveryCodesLeft }` |
 | `POST /api/admin/me/two-factor` | `{ action: "start" }`, `{ action: "confirm", code }`, `{ action: "recovery", code }` | `{ secret, uri, qr }` / `{ enabled, recoveryCodes }` / `{ recoveryCodes }` |
 | `DELETE /api/admin/me/two-factor` | `{ password, code }` | `{ enabled: false }` |
 | `POST /api/admin/logout` | | `{ ok }` |
 | `POST /api/admin/password` | `{ current, next }` | `{ ok }`, for the signed-in account |
-| `GET /api/admin/me` / `PATCH` | `{ name?, email? }` | `{ account }` |
+| `GET /api/admin/me` / `PATCH` | `{ name?, email?, currentPassword?, cancelPendingEmail? }` | `{ account, confirming }`. A new `email` (the sign-in address) needs `currentPassword` (an account without a password: `401 { sso: "reauth" }` unless it signed in by single sign-on in the last 10 minutes); `400 { email: "taken" }` when another account uses it. With email set up it becomes `account.pendingEmail` and a link is mailed to it (`confirming: true`, `429` past 5 an hour); without, `403 { email: "ask_owner" }` for an organizer, set at once for an owner. Refused in the demo. |
+| `POST /api/admin/confirm-email/:token` | | Public, the token is the credential: the pending address becomes the sign-in address. `{ ok, email }`; `400 { email: "taken" }` when another account got it since; `404` for a used, replaced or expired link |
 | `GET /api/admin/accounts` | | Owners: `{ accounts }` |
-| `POST /api/admin/accounts` | `{ username, role, name?, email?, eventIds?, password? }` | `201 { account, password }`; `password` is the generated one, else `null` |
-| `PATCH /api/admin/accounts/:id` | same fields, or `{ resetPassword: true }`, `{ resetTwoFactor: true }` | `{ account, password }` |
+| `POST /api/admin/accounts` | `{ email, role, name?, eventIds?, password?, username? }` | `201 { account, password }`; `password` is the generated one, else `null`. `email` is required and unique (`400 { email: "taken" }`); `username` is made from it when absent |
+| `PATCH /api/admin/accounts/:id` | same fields, or `{ resetPassword: true }`, `{ resetTwoFactor: true }` | `{ account, password }`. An `email` set here is confirmed (the owner is trusted) and replaces a pending one; not for your own account (`400 { email: "self" }`) |
 | `DELETE /api/admin/accounts/:id` | | `{ ok }` |
 | `GET /api/admin/events` | optional `?page`, `perPage` (1–100, default 20), `q` (name contains) | without `page` or `q`: `{ events: EventSummary[] }`, every event; with them: `{ events, total, page, pageCount }` |
 | `POST /api/admin/events` | event fields, `name` required | `201 { event }` |
@@ -209,9 +210,9 @@ deletion, accounts and email settings are for owners (`403` otherwise).
 | `DELETE /api/admin/events/:id/logo` | | `{ event }` |
 | `GET /api/admin/events/:id/qr?format=svg\|png&size=512..4096&download=1&spot=<id>` | | The styled QR code; with `spot`, that place's code (`/e/<slug>?at=<id>`) captioned with its name |
 | `GET /api/admin/invitations` | | `{ invitations }`: pending ones (owners) |
-| `POST /api/admin/invitations` | `{ email, role, eventIds }` | `201 { invitation, url, emailed }` |
+| `POST /api/admin/invitations` | `{ email, role, eventIds }` | `201 { invitation, url, emailed }`; `400 { email: "taken" }` for an address an account signs in with |
 | `DELETE /api/admin/invitations/:id` | | `{ ok }` |
-| `POST /api/admin/invite/:token` | `{ username, name, password }` (public, the token is the credential) | `201 { ok }` and signed in; `404` for a spent, expired or revoked link |
+| `POST /api/admin/invite/:token` | `{ name, password }` (public, the token is the credential) | `201 { ok }` and signed in; the account signs in with the invited email. `400 { email: "taken" }` when an account took that address since (the link stays usable); `404` for a spent, expired or revoked link |
 | `GET /api/admin/events/:id/album?layout=1\|2\|4&scope=visible\|favorites` | | The printable album, a streamed PDF; `404` without photos, `429` while another album is being made |
 | `GET /api/metrics` | `Authorization: Bearer <METRICS_TOKEN>` | Prometheus text format; `404` without the token |
 | `GET /api/admin/events/:id/cloud` | | `{ configured, exports }`: the latest cloud exports with their progress |

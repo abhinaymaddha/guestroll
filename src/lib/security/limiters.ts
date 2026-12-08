@@ -24,7 +24,8 @@ function create() {
     ),
     uploadPerIp: new RateLimiter(config.rateLimit.uploadsPerMinute * 4, MINUTE),
     /**
-     * Wrong passwords per address and username. A success only clears its own
+     * Wrong passwords per address and sign-in (email, or the username of an
+     * account without one; trimmed, lowercase). A success only clears its own
      * key: clearing the whole address let anyone with an account (or the demo's
      * published one) reset the budget between guesses at the owner's password.
      */
@@ -32,13 +33,13 @@ function create() {
     /**
      * Every attempt from one address, successes included: never reset. Only for a
      * real address (behind TRUST_PROXY): without it every client is "direct", and
-     * one script would lock every admin out. No per-username ceiling either, for
+     * one script would lock every admin out. No per-account ceiling either, for
      * the same reason: anyone could lock a known account out from anywhere.
      */
     loginPerIp: new RateLimiter(config.rateLimit.loginPerMinute * 6, MINUTE),
     /**
-     * Wrong passwords per address, whatever the username, everywhere (also
-     * "direct"): without it, guesses spread over many usernames had no ceiling.
+     * Wrong passwords per address, whatever the email, everywhere (also
+     * "direct"): without it, guesses spread over many emails had no ceiling.
      * Deliberate trade-off, as for access codes: without TRUST_PROXY, someone
      * flooding wrong passwords can make admins wait up to a minute.
      */
@@ -48,6 +49,11 @@ function create() {
     // Setting it up or off from the settings, per account: its own budget, so a
     // fumbled setup doesn't lock the next sign-in.
     twoFactorSettings: new RateLimiter(10, MINUTE),
+    /**
+     * Confirmation links for a new sign-in address, per account: each one is
+     * an email to an address the account typed, and one to its current one.
+     */
+    emailConfirm: new RateLimiter(5, 60 * MINUTE),
     unlock: new RateLimiter(config.rateLimit.unlockPerMinute, MINUTE),
     /**
      * Wrong codes per event, across all clients, so rotating cookies or IPs

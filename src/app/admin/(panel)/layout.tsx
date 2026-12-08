@@ -1,4 +1,7 @@
+import { AddEmailPrompt } from "@/components/admin/AddEmailPrompt";
 import { AdminFooter } from "@/components/admin/AdminFooter";
+import { getAccount, toAccountDto } from "@/lib/accounts";
+import { emailModeFor } from "@/lib/emailMode";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { AdminProviders } from "@/components/admin/AdminProviders";
 import { Brand } from "@/components/Brand";
@@ -47,6 +50,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             }
           />
           {admin.role === "owner" && update && <UpdateBanner version={update.version} />}
+          {/* An account made before sign-in moved to the email: asked for one until it has it. */}
+          {!admin.email && !config.demo.enabled && <AddEmailPrompt username={admin.username} {...addEmailProps(admin.id, admin.role)} />}
           {/* The whole width, on the bar's gutters (globals.css): each page keeps a measure where reading needs one. */}
           <main className="w-full flex-1 px-(--admin-gutter) pt-6 pb-16 sm:pt-10">{children}</main>
           <AdminFooter links={supportLinks(config.support)} t={t} />
@@ -54,4 +59,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       </AdminProviders>
     </div>
   );
+}
+
+function addEmailProps(id: string, role: "owner" | "organizer") {
+  const account = toAccountDto(getAccount(id)!);
+  return { passwordLogin: account.passwordLogin, emailMode: emailModeFor(role), pending: account.pendingEmail };
 }

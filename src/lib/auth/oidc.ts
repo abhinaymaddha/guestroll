@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
-import { createAccount, getAccountByUsername, hashPassword } from "@/lib/accounts";
+import { createAccount, emailTaken, freeUsername, hashPassword } from "@/lib/accounts";
 import { config } from "@/lib/config";
 import { getDb } from "@/lib/db/client";
 import { accounts, type AccountRow } from "@/lib/db/schema";
@@ -107,6 +107,9 @@ export function resolveAccount(identity: Identity): Resolution {
   const linked = db.select().from(accounts).where(eq(accounts.oidcSubject, identity.subject)).get();
   if (linked) return { account: linked };
 
+  // Only ever on `accounts.email`, which holds confirmed addresses (set by an owner,
+  // the operator, an accepted invitation or an opened confirmation link): never on
+  // an address an account asked for and hasn't confirmed (`pending_email`).
   if (config.oidc.linkByEmail && identity.email && identity.emailVerified) {
     const byEmail = db
       .select()
@@ -119,15 +122,19 @@ export function resolveAccount(identity: Identity): Resolution {
   }
 
   if (!config.oidc.autoCreate) return { refused: "unknown" };
+  // Its email is also a sign-in address: only a verified one, and only if no other account has it.
+  const email = identity.emailVerified && identity.email && !emailTaken(identity.email) ? identity.email : null;
   const account = createAccount({
-    username: freeUsername(identity),
+    username: freeUsername(identity.username ?? identity.email ?? "sso"),
     name: identity.name,
-    email: identity.emailVerified ? identity.email : null,
+    email,
     role: "organizer",
     eventIds: [],
     // Signs in through the provider only: a real hash (a fake one made bcrypt throw on a
-    // password attempt) of a random password nobody knows.
+    // password attempt) of a random password nobody knows, and marked as such: it
+    // re-authenticates through its provider (see PATCH /api/admin/me).
     passwordHash: hashPassword(randomToken(32)),
+    passwordLogin: false,
   });
   return { account: db.update(accounts).set({ oidcSubject: identity.subject }).where(eq(accounts.id, account.id)).returning().get() };
 }
@@ -143,11 +150,4 @@ export function linkAccount(accountId: string, identity: Identity): "linked" | "
 
 export function unlinkAccount(accountId: string): void {
   getDb().update(accounts).set({ oidcSubject: null }).where(eq(accounts.id, accountId)).run();
-}
-
-function freeUsername(identity: Identity): string {
-  const wanted = (identity.username ?? identity.email?.split("@")[0] ?? "sso").toLowerCase().replace(/[^a-z0-9._-]/g, "").replace(/^[^a-z0-9]+/, "").slice(0, 24) || "sso";
-  const base = wanted.length >= 2 ? wanted : `${wanted}user`;
-  if (!getAccountByUsername(base)) return base;
-  return `${base}-${randomToken(4)}`;
 }
