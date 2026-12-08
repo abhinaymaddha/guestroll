@@ -18,6 +18,7 @@ export default async function WallPage({ params }: { params: Promise<{ id: strin
         joinUrl={await eventUrl(event.slug)}
         initialStyle={readWallStyle(event.wallStyle)}
         challenges={readChallenges(event.challenges)}
+        initialCaptions={event.guestCaptions}
         places={listSpots(event.id).map(({ id, label }) => ({ id, label }))}
       />
     </EventTheme>

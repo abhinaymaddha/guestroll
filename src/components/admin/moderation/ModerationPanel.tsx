@@ -7,7 +7,7 @@ import { useLocale, useT } from "@/components/I18nProvider";
 import { Button, useNotice } from "@/components/ui";
 import { EmptyPanel } from "../EmptyPanel";
 import type { Challenge } from "@/lib/challenges";
-import { ApiError } from "@/lib/client/api";
+import { api, ApiError } from "@/lib/client/api";
 import { SELECT_MAX } from "@/lib/constants";
 import { errorText } from "@/lib/i18n/errors";
 import type { PhotoDto } from "@/lib/photos";
@@ -16,6 +16,7 @@ import { ImportPhotos } from "./ImportPhotos";
 import { ListError } from "./ListError";
 import { ModerationGrid, type GridKey } from "./ModerationGrid";
 import { ModerationToolbar } from "./ModerationToolbar";
+import type { CaptionChange } from "./ReviewCaption";
 import { SelectionBar, type BulkAction } from "./SelectionBar";
 import { matchesFilter, useAdminPhotos, type PhotoFilter } from "./useAdminPhotos";
 import { EFFECT, usePhotoActions } from "./usePhotoActions";
@@ -117,6 +118,46 @@ export function ModerationPanel({ eventId, pendingCount, challenges = [], spots 
       if (tiles?.length) tiles[Math.min(at, tiles.length - 1)].focus();
     });
   }
+  /**
+   * The hosts' hand on one caption, from the review: the photo stays where it
+   * is, unless it leaves the filter ("Captions to approve" once it's dealt with).
+   * A hide is undone from its notice, back to the state it had.
+   */
+  async function captionAction(change: CaptionChange, photo: PhotoDto, undoing = false): Promise<boolean> {
+    try {
+      // Showing a guest's words says which ones were read: changed since, they keep waiting.
+      const body = "captionStatus" in change && change.captionStatus === "visible" ? { ...change, seen: photo.caption ?? "" } : change;
+      const saved = await api<{ caption: string | null; captionStatus: PhotoDto["captionStatus"] | null }>(`/api/admin/events/${eventId}/photos/${photo.id}`, { method: "PATCH", body });
+      const next = { caption: saved.caption ?? undefined, captionStatus: saved.captionStatus ?? undefined };
+      list.mutate((items) => items.map((p) => (p.id === photo.id ? { ...p, ...next } : p)).filter((p) => p.id !== photo.id || matchesFilter(p, filter)));
+      const done = undoing
+        ? "restored"
+        : "captionStatus" in change
+          ? change.captionStatus === "hidden"
+            ? "hidden"
+            : photo.captionStatus === "pending"
+              ? "approved"
+              : "shown"
+          : change.caption === null
+            ? "removed"
+            : "saved";
+      const before = photo.captionStatus;
+      const undo =
+        !undoing && "captionStatus" in change && change.captionStatus === "hidden" && (before === "visible" || before === "pending")
+          ? { label: t("admin.moderation.undo"), onClick: () => void captionAction({ captionStatus: before }, { ...photo, ...next }, true) }
+          : undefined;
+      notice.success(t(`admin.moderation.caption.done.${done}`), undo);
+      void list.refreshCounts();
+      return true;
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : undefined;
+      notice.error(errorText(t, code));
+      // The guest's new words, to read before deciding.
+      if (code === "caption_changed") list.reload();
+      return false;
+    }
+  }
+
   // Past the last photo, the review is over.
   const reviewIndex = review !== null && review < photos.length ? review : null;
 
@@ -159,7 +200,7 @@ export function ModerationPanel({ eventId, pendingCount, challenges = [], spots 
         <ListError message={t("admin.moderation.loadFailed")} code={list.error} onRetry={list.reload} />
       ) : list.status === "ready" && photos.length === 0 ? (
         <EmptyPanel icon={Images}>
-          {t(filter === "favorites" ? "admin.moderation.noFavorites" : filter === "loved" ? "admin.moderation.noLoved" : filter === "blurry" ? "admin.moderation.noBlurry" : filter === "duplicates" ? "admin.moderation.noDuplicates" : "admin.moderation.empty")}
+          {t(filter === "favorites" ? "admin.moderation.noFavorites" : filter === "loved" ? "admin.moderation.noLoved" : filter === "captions" ? "admin.moderation.noCaptions" : filter === "blurry" ? "admin.moderation.noBlurry" : filter === "duplicates" ? "admin.moderation.noDuplicates" : "admin.moderation.empty")}
         </EmptyPanel>
       ) : (
         <ModerationGrid
@@ -184,7 +225,7 @@ export function ModerationPanel({ eventId, pendingCount, challenges = [], spots 
         </div>
       )}
 
-      {reviewed && <ReviewLightbox photos={photos} index={reviewIndex} total={total} places={places} busy={actions.busy} onIndex={openReview} onClose={closeReview} onAction={reviewAction} />}
+      {reviewed && <ReviewLightbox photos={photos} index={reviewIndex} total={total} places={places} busy={actions.busy} onIndex={openReview} onClose={closeReview} onAction={reviewAction} onCaption={captionAction} />}
 
       <SelectionBar count={selection.count} busy={actions.busy} onAction={(action) => void act(action, [...selection.selected])} onClear={selection.clear} />
     </div>

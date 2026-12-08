@@ -14,7 +14,8 @@ import {
   listPhotos,
   toPhotoDto,
 } from "@/lib/photos";
-import { albumShared, canEnterEvent, reactionsOpen, uploadState, type Viewer } from "@/lib/policy";
+import { albumShared, canEnterEvent, captionsOpen, guestCaptionStatus, reactionsOpen, uploadState, type Viewer } from "@/lib/policy";
+import { CAPTION_HEADER, decodeCaptionHeader, parseCaption } from "@/lib/caption";
 import { withReactions } from "@/lib/reactions";
 import { readChallenges } from "@/lib/challenges";
 import type { EventRow, PhotoRow } from "@/lib/db/schema";
@@ -30,7 +31,7 @@ import {
 } from "@/lib/security/request";
 import { storageFull } from "@/lib/storage";
 import { getSpot, uploadSpotId } from "@/lib/spots";
-import { isBooth } from "@/lib/booth";
+import { boothDevice, isBooth } from "@/lib/booth";
 import { deletePhotoFiles, writePhotoFiles, writeVideoFiles } from "@/lib/storage/files";
 import { isUploadKey, UPLOAD_KEY_HEADER } from "@/lib/uploadKey";
 import { InvalidVideoError, probeVideo } from "@/lib/video/probe";
@@ -49,13 +50,13 @@ export async function GET(
   if (!canEnterEvent(event, viewer)) return apiError("forbidden");
 
   // Guest endpoint: own photos only, admin or not (admins list through /api/admin).
-  const asGuest = { ...viewer, admin: undefined };
+  const asGuest = { ...viewer, admin: undefined, booth: boothDevice(event, await getGuestSession()) };
   const before =
     Number(new URL(request.url).searchParams.get("before")) || undefined;
   // `scope=all`: the whole shared album, when the hosts share it; otherwise the guest's own photos.
   const shared = new URL(request.url).searchParams.get("scope") === "all" && albumShared(event);
   const rows = listPhotos(event, { ...asGuest, shared }, { before, limit: 48 });
-  const dtos = rows.map((p) => toPhotoDto(p, asGuest));
+  const dtos = rows.map((p) => toPhotoDto(p, asGuest, undefined, event));
   return NextResponse.json(
     {
       // Hearts only while the event takes them: with them off, the page shows none.
@@ -79,15 +80,17 @@ export async function POST(
   const guestId = ensureGuestId(session);
   // Persist the id now: early returns below must not leave the browser without one.
   if (isNewGuest) await session.save();
-  const viewer = { ...(await getViewer()), guestId };
+  const viewer = { ...(await getViewer()), guestId, booth: boothDevice(event, session) };
 
   const uploadKey = request.headers.get(UPLOAD_KEY_HEADER);
   if (uploadKey !== null && !isUploadKey(uploadKey)) return apiError("bad_request", { idempotencyKey: "invalid" });
   // A resend of a capture already stored (the phone lost the answer): the same photo
   // again, before the lock, the rate limits and the quota, none of which it uses up.
+  // Its caption included: a resend never writes over the photo stored the first time
+  // (the guest's later edits go through PATCH, see the photo's own route).
   if (uploadKey && canEnterEvent(event, viewer)) {
     const sent = findPhotoByUploadKey(event.id, guestId, uploadKey);
-    if (sent) return alreadyStored(sent, viewer);
+    if (sent) return alreadyStored(sent, viewer, event);
   }
 
   if (uploadLocks.has(guestId)) return rateLimited(1_000);
@@ -159,6 +162,7 @@ async function receive(
 ) {
   let file: File | null = null;
   let challengeId: string | null = null;
+  let caption: ReturnType<typeof parseCaption> = { ok: true, caption: null };
   try {
     const body = await readBodyCapped(
       request,
@@ -175,12 +179,15 @@ async function receive(
     challengeId = readChallenges(event.challenges).some((c) => c.id === picked)
       ? (picked as string)
       : null;
+    const written = form.get("caption");
+    if (written !== null) caption = typeof written === "string" ? parseCaption(written) : { ok: false, error: "invalid" };
   } catch (error) {
     if (error instanceof ServerBusyError) return rateLimited(2_000);
     return apiError(
       error instanceof BodyTooLargeError ? "too_large" : "bad_request",
     );
   }
+  if (!caption.ok) return apiError("bad_request", { caption: caption.error });
   if (!file || file.size === 0)
     return apiError("bad_request", { photo: "required" });
   if (file.size > config.maxUploadBytes) return apiError("too_large");
@@ -195,7 +202,7 @@ async function receive(
     throw error;
   }
 
-  return await store(event, guestId, session, viewer, processed, challengeId, uploadSpotId(event, new URL(request.url).searchParams.get("at"), session), uploadKey);
+  return await store(event, guestId, session, viewer, processed, challengeId, uploadSpotId(event, new URL(request.url).searchParams.get("at"), session), uploadKey, caption.caption);
 }
 
 async function receiveVideo(
@@ -206,6 +213,9 @@ async function receiveVideo(
   viewer: Viewer,
   uploadKey: string | null,
 ) {
+  // In a header, not the query: a caption has no business in access logs.
+  const caption = decodeCaptionHeader(request.headers.get(CAPTION_HEADER));
+  if (!caption.ok) return apiError("bad_request", { caption: caption.error });
   let upload;
   try {
     upload = await readVideoUpload(request);
@@ -258,6 +268,7 @@ async function receiveVideo(
         challengeId,
         spotId: uploadSpotId(event, url.searchParams.get("at"), session),
         uploadKey,
+        ...captionFields(event, session, caption.caption),
       });
     } catch (error) {
       await deletePhotoFiles(event.id, id);
@@ -278,6 +289,7 @@ async function store(
   challengeId: string | null,
   spotId: string | null,
   uploadKey: string | null,
+  caption: string | null,
 ) {
   const id = newId();
   await writePhotoFiles(event.id, id, processed.files);
@@ -296,6 +308,7 @@ async function store(
       // Checked again after the files are written: the place may have been deleted meanwhile.
       spotId: spotId && getSpot(event.id, spotId) ? spotId : null,
       uploadKey,
+      ...captionFields(event, session, caption),
       analysis: processed.analysis,
     });
   } catch (error) {
@@ -313,13 +326,30 @@ async function store(
 async function created(inserted: { photo: PhotoRow; created: boolean }, writtenId: string, event: EventRow, guestId: string, viewer: Viewer) {
   if (!inserted.created) {
     await deletePhotoFiles(event.id, writtenId);
-    return alreadyStored(inserted.photo, viewer);
+    return alreadyStored(inserted.photo, viewer, event);
   }
   track("upload", event.id, guestId);
-  return NextResponse.json({ photo: toPhotoDto(inserted.photo, viewer) }, { status: 201 });
+  return NextResponse.json({ photo: toPhotoDto(inserted.photo, asUploader(viewer), undefined, event) }, { status: 201 });
 }
 
-/** The answer to a resend: the photo stored the first time, `200` instead of `201`, nothing counted again. */
-function alreadyStored(photo: PhotoRow, viewer: Viewer) {
-  return NextResponse.json({ photo: toPhotoDto(photo, viewer) }, { status: 200, headers: { "Idempotent-Replayed": "true" } });
+/** The photo as its guest sees it, even from an admin's browser: the guest page may caption it next. */
+const asUploader = (viewer: Viewer): Viewer => ({ ...viewer, admin: undefined });
+
+/**
+ * The caption sent with the file, in the event's moderation. Dropped, not
+ * refused, where captions are off and from the photo booth (a shared kiosk):
+ * the photo matters more than its words, as with an unknown challenge.
+ */
+function captionFields(event: EventRow, session: Awaited<ReturnType<typeof getGuestSession>>, caption: string | null) {
+  if (caption === null || !captionsOpen(event) || boothDevice(event, session)) return {};
+  return { caption, captionStatus: guestCaptionStatus(event) };
+}
+
+/**
+ * The answer to a resend: the photo stored the first time, `200` instead of
+ * `201`, nothing counted again. Its caption is the one stored, whatever this
+ * resend carried.
+ */
+function alreadyStored(photo: PhotoRow, viewer: Viewer, event: EventRow) {
+  return NextResponse.json({ photo: toPhotoDto(photo, asUploader(viewer), undefined, event) }, { status: 200, headers: { "Idempotent-Replayed": "true" } });
 }

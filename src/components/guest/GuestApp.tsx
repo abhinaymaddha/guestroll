@@ -9,10 +9,12 @@ import type { PublicEvent } from "@/lib/events";
 import type { PhotoDto } from "@/lib/photos";
 import { GuestbookCard } from "@/components/guestbook/GuestbookCard";
 import type { MessageDto } from "@/lib/messages";
+import { CaptionDialog } from "./CaptionDialog";
 import { GuestContactCard } from "./GuestContactCard";
 import { Lightbox } from "./Lightbox";
 import { NamePrompt } from "./NamePrompt";
-import { PhotoGrid } from "./PhotoGrid";
+import { mediaUrl, PhotoGrid } from "./PhotoGrid";
+import { captionFields, sendCaption } from "./sendCaption";
 import { useHearts } from "./useHearts";
 
 interface GuestAppProps {
@@ -117,6 +119,9 @@ export function GuestApp({ event, guestName, initialPhotos, initialCursor, close
     setAlbum((a) => (a ? { ...a, photos: apply(a.photos) } : a));
   }, []);
   const hearts = useHearts(event.slug, patchPhoto, t);
+  // The guest's own photo whose caption they're writing, from the viewer.
+  const [captioning, setCaptioning] = useState<PhotoDto | null>(null);
+  const onPhotoChange = useCallback((photo: PhotoDto) => patchPhoto(photo.id, captionFields(photo)), [patchPhoto]);
 
   async function fetchPage(scope: "mine" | "all", before: number | null) {
     const query = new URLSearchParams(scope === "all" ? { scope: "all" } : {});
@@ -175,7 +180,24 @@ export function GuestApp({ event, guestName, initialPhotos, initialCursor, close
 
   return (
     <div className="space-y-9">
-      <CaptureHost event={event} spotId={spot?.id ?? null} doneChallenges={doneChallenges} closedReason={closedReason} remaining={remaining} sent={sent} onUploaded={onUploaded} />
+      {/* First: the column's spacing goes to the boxes after it (a closed dialog has none), and its last child keeps none. */}
+      {event.captions && (
+        <CaptionDialog
+          open={captioning !== null}
+          preview={captioning ? mediaUrl(captioning.id, "thumb") : ""}
+          initial={captioning?.caption ?? ""}
+          reviewed={event.moderation === "pre" || closedReason === "closed"}
+          onClose={() => setCaptioning(null)}
+          onSave={async (caption) => {
+            if (!captioning) return null;
+            const saved = await sendCaption(event.slug, captioning.id, caption);
+            if (!saved.ok) return saved.error;
+            onPhotoChange(saved.photo);
+            return null;
+          }}
+        />
+      )}
+      <CaptureHost event={event} spotId={spot?.id ?? null} doneChallenges={doneChallenges} closedReason={closedReason} remaining={remaining} sent={sent} onUploaded={onUploaded} onPhotoChange={onPhotoChange} listed={(id) => photos.find((p) => p.id === id)} />
       {spot && (
         <p className="-mt-6 flex items-center gap-1.5 text-sm text-ink-muted">
           <MapPin className="size-3.5 shrink-0" aria-hidden />
@@ -260,6 +282,7 @@ export function GuestApp({ event, guestName, initialPhotos, initialCursor, close
           canDownload={(p) => p.mine}
           onReact={event.reactions ? hearts.react : undefined}
           reactError={hearts.error}
+          onCaption={event.captions ? setCaptioning : undefined}
           onDelete={async (photo) => {
             const res = await fetch(`/api/e/${event.slug}/photos/${photo.id}`, { method: "DELETE" }).catch(() => null);
             if (!res?.ok) return;

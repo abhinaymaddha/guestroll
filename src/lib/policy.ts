@@ -27,6 +27,8 @@ export interface PolicyEvent {
   endedAt?: number | null;
   /** Absent means on: hearts follow the shared album unless the hosts turn them off. */
   guestReactions?: boolean;
+  /** Absent means on: guests write captions unless the hosts turn them off. */
+  guestCaptions?: boolean;
 }
 
 export interface PolicyPhoto {
@@ -36,6 +38,13 @@ export interface PolicyPhoto {
   favorite?: boolean;
   /** Set for a video; only videos can be played. */
   mediaType?: string | null;
+}
+
+export interface CaptionPhoto extends PolicyPhoto {
+  caption: string | null;
+  captionStatus: "visible" | "pending" | "hidden" | null;
+  /** The hosts wrote it: like a caption they hid or removed, the guest can't change it. */
+  captionByHost?: boolean;
 }
 
 /** A gallery link this browser unlocked with its password (still active). */
@@ -60,6 +69,11 @@ export interface Viewer {
   guestId?: string;
   unlocked: readonly string[];
   shares?: readonly ShareGrant[];
+  /**
+   * This browser is, or was, the photo booth of the event at hand (set by that
+   * event's routes, see `boothDevice`): it never writes captions.
+   */
+  booth?: boolean;
 }
 
 export function isEventAdmin(eventId: string, viewer: Pick<Viewer, "admin">): boolean {
@@ -144,6 +158,58 @@ export function canReact(event: PolicyEvent, photo: PolicyPhoto, viewer: Viewer,
   if (photo.eventId !== event.id || photo.status !== "visible") return false;
   if (viewer.guestId === undefined || !viewer.unlocked.includes(event.id)) return false;
   return reactionsOpen(event, now);
+}
+
+/** Whether guests can write captions, and read them. Off, captions are the hosts' alone. */
+export function captionsOpen(event: Pick<PolicyEvent, "guestCaptions">): boolean {
+  return event.guestCaptions !== false;
+}
+
+/**
+ * Whether a viewer reads a photo's caption, for a photo the caller already lets
+ * them see. The event's admins read every caption, whatever its state. Guests
+ * and gallery links read the visible ones while captions are on; the guest who
+ * wrote one also reads it while it waits for the hosts. A hidden caption is
+ * the hosts' alone, its author's included.
+ */
+export function canReadCaption(event: Pick<PolicyEvent, "id" | "guestCaptions">, photo: CaptionPhoto, viewer: Pick<Viewer, "admin" | "guestId">): boolean {
+  if (photo.eventId !== event.id || photo.caption === null || photo.captionStatus === null) return false;
+  if (isEventAdmin(event.id, viewer)) return true;
+  if (!captionsOpen(event) || photo.captionStatus === "hidden") return false;
+  if (photo.captionStatus === "visible") return true;
+  return viewer.guestId !== undefined && photo.guestId === viewer.guestId;
+}
+
+export type CaptionWrite = "ok" | "not_found" | "forbidden" | "captions_off" | "caption_locked";
+
+/**
+ * Whether a guest may write, change or remove the caption of a photo: their own
+ * (the one answer for "not yours" and "no such photo": ids can't be probed),
+ * not hidden by the hosts, while captions are on. A caption the hosts hid,
+ * removed or wrote stays as they left it. The caller checks the guest joined
+ * the event.
+ */
+export function captionWrite(event: Pick<PolicyEvent, "id" | "guestCaptions">, photo: CaptionPhoto, viewer: Pick<Viewer, "guestId" | "booth">): CaptionWrite {
+  if (photo.eventId !== event.id || viewer.guestId === undefined || photo.guestId !== viewer.guestId || photo.status === "hidden") return "not_found";
+  // A shared kiosk: whoever stands in front of it next isn't the one who took the photo.
+  if (viewer.booth) return "forbidden";
+  if (!captionsOpen(event)) return "captions_off";
+  return photo.captionStatus === "hidden" || photo.captionByHost === true ? "caption_locked" : "ok";
+}
+
+/**
+ * The state of a caption a guest writes: it waits for the hosts when photos do,
+ * and always once uploads are closed or the event has ended. The album lives on
+ * (shared, through gallery links) while nobody watches the review any more: a
+ * late change shows only once the hosts approve it.
+ */
+export function guestCaptionStatus(
+  event: Pick<PolicyEvent, "uploadsOpen" | "uploadsCloseAt" | "endedAt"> & { moderation?: "post" | "pre" },
+  now = Date.now(),
+): "visible" | "pending" {
+  if (event.moderation === "pre") return "pending";
+  const closed = !event.uploadsOpen || (event.uploadsCloseAt !== null && now >= event.uploadsCloseAt) || (event.endedAt ?? null) !== null;
+  return closed ? "pending" : "visible";
 }
 
 /** Album ZIP: the admin, or a gallery link that allows downloads (its ZIP holds what the link shows). */

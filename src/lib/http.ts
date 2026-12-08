@@ -22,7 +22,10 @@ export type ErrorCode =
   | "videos_off"
   | "invalid_code"
   | "storage_full"
-  | "reactions_off";
+  | "reactions_off"
+  | "captions_off"
+  | "caption_locked"
+  | "caption_changed";
 
 const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
@@ -40,6 +43,9 @@ const STATUS: Record<ErrorCode, number> = {
   invalid_code: 401,
   storage_full: 507,
   reactions_off: 403,
+  captions_off: 403,
+  caption_locked: 403,
+  caption_changed: 409,
 };
 
 /** Error bodies carry a stable `code` the UI translates; `details` is for field errors. */

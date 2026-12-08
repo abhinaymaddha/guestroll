@@ -7,6 +7,7 @@ import { GuestApp } from "@/components/guest/GuestApp";
 import { UnlockScreen } from "@/components/guest/UnlockScreen";
 import { track } from "@/lib/activity";
 import { getGuestSession } from "@/lib/auth/session";
+import { boothDevice } from "@/lib/booth";
 import { getViewer } from "@/lib/auth/viewer";
 import { config } from "@/lib/config";
 import { getGuestContact } from "@/lib/contacts";
@@ -48,7 +49,9 @@ export default async function GuestPage({ params, searchParams }: Props) {
   // A new place to remember: the page can't set the cookie, the browser asks for it.
   const rememberSpot = spot !== undefined && !(Array.isArray(guest.spots) && guest.spots.includes(spot.id));
   track("view", event.id, viewer.guestId);
-  const publicEvent = toPublicEvent(event);
+  const booth = boothDevice(event, guest);
+  // The photo booth's browser on the guest page: no captions (a shared kiosk, see captionWrite).
+  const publicEvent = { ...toPublicEvent(event), ...(booth ? { captions: false } : {}) };
   // The album's language can differ from the instance default: this page
   // provides its own messages instead of the root layout's.
   const [locale, theme] = await Promise.all([getLocale(event.defaultLocale), getTheme()]);
@@ -59,7 +62,7 @@ export default async function GuestPage({ params, searchParams }: Props) {
   } else {
     // The guest page always shows the guest's view, even to a signed-in admin
     // testing it: their own photos only, never the whole album.
-    const asGuest = { ...viewer, admin: undefined };
+    const asGuest = { ...viewer, admin: undefined, booth };
     const uploaded = viewer.guestId ? countGuestPhotos(event.id, viewer.guestId) : 0;
     const state = uploadState(event, viewer, uploaded);
     const rows = listPhotos(event, asGuest, { limit: 48 });
@@ -67,7 +70,7 @@ export default async function GuestPage({ params, searchParams }: Props) {
       <GuestApp
         event={publicEvent}
         guestName={guest.name ?? null}
-        initialPhotos={reactionsOpen(event) ? withReactions(rows.map((p) => toPhotoDto(p, asGuest)), asGuest.guestId) : rows.map((p) => toPhotoDto(p, asGuest))}
+        initialPhotos={reactionsOpen(event) ? withReactions(rows.map((p) => toPhotoDto(p, asGuest, undefined, event)), asGuest.guestId) : rows.map((p) => toPhotoDto(p, asGuest, undefined, event))}
         initialCursor={rows.length === 48 ? rows[rows.length - 1].createdAt : null}
         closedReason={state.open ? null : state.reason === "locked" ? "closed" : state.reason}
         remaining={event.maxPhotosPerGuest > 0 ? Math.max(event.maxPhotosPerGuest - uploaded, 0) : null}

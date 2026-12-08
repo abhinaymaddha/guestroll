@@ -22,5 +22,6 @@ export async function GET(request: Request, { params }: RouteContext<"/api/admin
   if (photos.length === 0 && search.has("dl")) return signalDownload(request, apiError("not_found"));
   const folders = search.get("places") === "1" ? placeFolders(listSpots(event.id), (await getT())("admin.spots.noSpot")) : undefined;
   track("zip", event.id);
-  return signalDownload(request, archiveResponse(event, photos, scope === "favorites" ? "favorites" : undefined, folders));
+  // The hosts' ZIP keeps the approved captions whatever the event's setting: they're the hosts' to keep.
+  return signalDownload(request, archiveResponse(event, photos, scope === "favorites" ? "favorites" : undefined, { captions: true, folders }));
 }

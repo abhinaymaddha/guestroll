@@ -9,6 +9,7 @@ import { Badge, Button, Dialog } from "@/components/ui";
 import { formatNumber } from "@/lib/format";
 import { pluralSuffix } from "@/lib/i18n/plural";
 import type { PhotoDto } from "@/lib/photos";
+import { ReviewCaption, type CaptionChange } from "./ReviewCaption";
 import type { BulkAction } from "./SelectionBar";
 
 interface ReviewLightboxProps {
@@ -22,6 +23,8 @@ interface ReviewLightboxProps {
   onIndex: (index: number) => void;
   onClose: () => void;
   onAction: (action: BulkAction, photo: PhotoDto) => void;
+  /** The hosts' hand on the photo's caption; resolves with whether it went through. */
+  onCaption: (change: CaptionChange, photo: PhotoDto) => Promise<boolean>;
 }
 
 /**
@@ -29,7 +32,7 @@ interface ReviewLightboxProps {
  * `h` hide, `f` favorite, Delete, ← and → to move. The parent moves on to the
  * next photo after an action.
  */
-export function ReviewLightbox({ photos, index, total, places, busy, onIndex, onClose, onAction }: ReviewLightboxProps) {
+export function ReviewLightbox({ photos, index, total, places, busy, onIndex, onClose, onAction, onCaption }: ReviewLightboxProps) {
   const t = useT();
   const locale = useLocale();
   const photo = index === null ? undefined : photos[index];
@@ -47,7 +50,7 @@ export function ReviewLightbox({ photos, index, total, places, busy, onIndex, on
     if (!photo) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
-      if (e.target instanceof HTMLVideoElement || e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLVideoElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       // The delete confirmation is open on top: its keys are its own.
       if (document.querySelectorAll("dialog[open]").length > 1) return;
       const actions: Record<string, () => void> = {
@@ -77,8 +80,10 @@ export function ReviewLightbox({ photos, index, total, places, busy, onIndex, on
       title={photo ? `${photo.guestName ?? t("admin.anonymous")}, ${t("admin.moderation.review.position", { n: index! + 1, total: Math.max(total, photos.length) })}` : ""}
     >
       {photo && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+        // A column the height of the window at most: the photo takes the room the rest leaves (65% of the
+        // window at most, 10rem at least), so the caption never pushes the buttons out of sight.
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 text-sm text-ink-muted">
             <time dateTime={new Date(photo.createdAt).toISOString()} className="tabular-nums">
               {when}
             </time>
@@ -99,20 +104,23 @@ export function ReviewLightbox({ photos, index, total, places, busy, onIndex, on
             )}
             {photo.blurry && <Badge>{t("admin.moderation.blurryBadge")}</Badge>}
           </div>
-          <div className="relative grid min-h-48 place-items-center bg-sunken">
+          <div className="relative h-[65dvh] min-h-40 shrink bg-sunken">
             {photo.video ? (
-              <video key={photo.id} src={mediaUrl(photo.id, "play")} poster={mediaUrl(photo.id, "display")} controls playsInline className="max-h-[65dvh] w-auto" />
+              <video key={photo.id} src={mediaUrl(photo.id, "play")} poster={mediaUrl(photo.id, "display")} controls playsInline className="absolute inset-0 size-full object-contain" />
             ) : (
-              <img key={photo.id} src={mediaUrl(photo.id, "display")} alt="" className="max-h-[65dvh] w-auto object-contain" />
+              <img key={photo.id} src={mediaUrl(photo.id, "display")} alt="" className="absolute inset-0 size-full object-contain" />
             )}
           </div>
           {photo.duplicateOf && (
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex shrink-0 items-center gap-3 text-sm">
               <img src={mediaUrl(photo.duplicateOf, "thumb")} alt="" className="size-14 object-cover" />
               <span>{t("admin.moderation.review.original")}</span>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="shrink-0">
+            <ReviewCaption photo={photo} busy={busy} onChange={(change) => onCaption(change, photo)} />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pt-1">
             <span className="flex gap-1">
               <Button variant="ghost" size="sm" onClick={() => onIndex(index! - 1)} disabled={index === 0} aria-label={t("common.previous")}>
                 <ChevronLeft className="size-4" aria-hidden />

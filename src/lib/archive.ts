@@ -82,13 +82,45 @@ export function photoFileName(index: number, photo: Pick<PhotoRow, "id" | "guest
 }
 
 /**
+ * One cell of a CSV row: quoted, quotes doubled, and a text a spreadsheet would
+ * run as a formula (`=`, `+`, `-`, `@`, a tab or a return first) kept as text
+ * with a leading apostrophe. A caption is the guest's words, not the hosts'.
+ */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** A photo's path in the ZIP: its file name, in its place's folder when the ZIP has them. */
+function entryName(index: number, photo: PhotoRow, folders?: PlaceFolders): string {
+  const folder = folders ? `${folders.get(photo.spotId) ?? folders.get(null)}/` : "";
+  return `${folder}${photoFileName(index, photo)}`;
+}
+
+/**
+ * `captions.csv` beside the photos: the path each one has in the ZIP (folder
+ * included), who took it, and its caption, for the approved captions only
+ * (what guests could read). Null when none of these photos has one. UTF-8 with
+ * a byte order mark, so spreadsheets open accents and emoji right.
+ */
+export function captionsCsv(rows: PhotoRow[], folders?: PlaceFolders): string | null {
+  const lines = rows.flatMap((photo, i) => (photo.caption && photo.captionStatus === "visible" ? [[entryName(i, photo, folders), photo.guestName ?? "", photo.caption].map(csvCell).join(",")] : []));
+  if (lines.length === 0) return null;
+  return `\ufeff${["file", "name", "caption"].map(csvCell).join(",")}\r\n${lines.join("\r\n")}\r\n`;
+}
+
+/**
  * Streams the ZIP as it is built: a 2 GB album never sits in memory, and the
  * download starts immediately. JPEGs and videos are already compressed, so `store` skips
- * a pointless deflate pass.
+ * a pointless deflate pass. `captions`: add `captions.csv` (see `captionsCsv`);
+ * `folders`: one folder per place (see `placeFolders`).
  */
-export function archiveResponse(event: EventRow, rows: PhotoRow[], suffix?: string, folders?: PlaceFolders): Response {
+export function archiveResponse(event: EventRow, rows: PhotoRow[], suffix?: string, options: { captions?: boolean; folders?: PlaceFolders } = {}): Response {
   const zip = new ZipArchive({ store: true });
   zip.on("warning", (error: Error) => console.warn("[archive]", error));
+  const csv = options.captions ? captionsCsv(rows, options.folders) : null;
+  // First, so it's there however the photos go: a few kilobytes of text.
+  if (csv) zip.append(csv, { name: "captions.csv" });
   // Files are opened one after the other, as the ZIP consumes them: with S3,
   // opening them all at once would hold one HTTP connection per photo.
   void (async () => {
@@ -96,8 +128,7 @@ export function archiveResponse(event: EventRow, rows: PhotoRow[], suffix?: stri
       if (zip.destroyed) throw new ArchiveCancelled();
       const opened = await openPhotoStream(event.id, photo.id, "original", photo.mediaType).catch(() => null);
       if (!opened) continue;
-      const folder = folders ? `${folders.get(photo.spotId) ?? folders.get(null)}/` : "";
-      await appendStream(zip, opened.stream, { name: `${folder}${photoFileName(i, photo)}` });
+      await appendStream(zip, opened.stream, { name: entryName(i, photo, options.folders) });
     }
     await finalizeArchive(zip);
   })().catch((error) => stopArchive(zip, error));

@@ -22,6 +22,11 @@ always run on their own at startup; take a backup first all the same
   existing ones keep the order they were listed in) and lets guestbook
   messages record their place. Nothing to do; printed table codes keep
   working.
+- A fourth migration (`0023_photo_captions`) adds the guests' captions to the
+  photos table and the event setting that allows them. Events created before
+  the update start with captions off, so their guests see nothing new; turn
+  *Guests can add a caption* on in **Settings → Guests** if you want them. New
+  events start with it on. Photos already stored have no caption.
 - The number settings read by Guestroll (`MAX_UPLOAD_MB`,
   `MAX_IMAGE_MEGAPIXELS`, `IMAGE_QUEUE_CONCURRENCY`, `IMAGE_QUEUE_WAITING`,
   `MAX_VIDEO_MB`, `MAX_VIDEO_SECONDS`, `SMTP_PORT`,
@@ -86,6 +91,23 @@ always run on their own at startup; take a backup first all the same
   add a *No place* line, the ZIP can put each place in its own folder, and
   the live wall can add the place to its caption (**Show the place (table)
   under each photo**, off by default).
+- **Guests can add a caption to their photos.** A tap on the print that comes
+  out of the camera, even while it waits for the network, or on their photo
+  full size later, to write a line under it ("Uncle Tom's speech"): 140
+  characters, plain text, changed or removed whenever they like. Captions
+  travel with photos waiting to be sent and show under the photos of the
+  shared album and of gallery links. They follow the event's moderation: with
+  *Approve each photo first* they wait for the hosts, approving a photo
+  approves its caption, and a later change waits again under **Captions to
+  approve**; once uploads are closed or the event has ended, every change
+  waits for the hosts. On by default for new events, *Guests can add a
+  caption* in **Settings → Guests** turns it off.
+- For the hosts: captions on the contact sheet and in the review, where
+  **Hide** (key **C**, with an Undo), **Edit** and **Remove the caption**
+  (asked first) act on the caption alone, the photo staying as it is; a
+  caption the hosts hid, removed or wrote can't be changed by the guest. The ZIP gets a `captions.csv` beside the
+  photos, and the live wall can show captions (**Show the guests' captions**,
+  off by default).
 
 ### Changed
 

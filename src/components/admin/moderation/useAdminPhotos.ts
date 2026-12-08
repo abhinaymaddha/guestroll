@@ -5,7 +5,7 @@ import { api } from "@/lib/client/api";
 import type { PhotoCounts, PhotoDto } from "@/lib/photos";
 import { useCursorList, type Cursor } from "./useCursorList";
 
-export type PhotoFilter = "all" | "visible" | "pending" | "hidden" | "favorites" | "loved" | "blurry" | "duplicates";
+export type PhotoFilter = "all" | "visible" | "pending" | "hidden" | "favorites" | "loved" | "captions" | "blurry" | "duplicates";
 
 /** `places`: place id (or `none`) → photos under the other filters, the counts of the place filter. */
 type Page = { photos: PhotoDto[]; nextCursor: number | null; nextCursorId?: string | null; nextCursorLoves?: number | null; counts?: PhotoCounts; places?: Record<string, number> };
@@ -15,6 +15,7 @@ export function photoQuery(filter: PhotoFilter, challengeId: string, spotId: str
   const query = new URLSearchParams();
   if (filter === "favorites") query.set("favorites", "1");
   else if (filter === "loved") query.set("loved", "1");
+  else if (filter === "captions") query.set("captions", "pending");
   else if (filter === "blurry" || filter === "duplicates") query.set("flag", filter);
   else if (filter !== "all") query.set("status", filter);
   if (challengeId) query.set("challenge", challengeId);
@@ -27,6 +28,7 @@ export function matchesFilter(photo: PhotoDto, filter: PhotoFilter): boolean {
   if (filter === "favorites") return !!photo.favorite;
   // Hidden, its hearts stop counting: it leaves "most loved".
   if (filter === "loved") return photo.status === "visible" && (photo.reactions ?? 0) > 0;
+  if (filter === "captions") return photo.captionStatus === "pending";
   if (filter === "pending" || filter === "visible" || filter === "hidden") return photo.status === filter;
   return true;
 }
