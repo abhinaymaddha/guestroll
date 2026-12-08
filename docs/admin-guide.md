@@ -88,10 +88,31 @@ not in the chart. **Show as a table** lists the same numbers.
 
 ### QR & sharing
 
+The tab follows the event's life, in four sections: **Invite guests** (the
+link, the QR codes, the poster, the photo booth), **During the event** (the
+live wall, ending the event), **After the event** (gallery links, the ZIP, the
+printable album, the slideshow video, sending to the cloud) and **Careful**
+(a new link). An outline beside the page jumps between them; on a phone or a
+tablet, a *Jump to* picker under the top bar does the same. Once the event has
+ended, *After the event* comes first the next time you open the tab; ending it
+from here keeps the page as it is, with the result (and the gallery password,
+shown only this once) in view.
+
+Downloads that take a while (the ZIP, the printable album, a backup) say
+they're preparing, then *Download started* once the file comes. The button
+can't be pressed again in between, so a double click never makes the server
+render the album twice. If the server refuses (no photos, another album being
+made, your session ended), the reason shows under the button and nothing is
+saved. If nothing comes after 45 seconds (10 minutes for a backup, which is
+gathered before it starts), the button frees itself: if no file arrived, try
+again.
+
 - **Guest link**: the address behind the QR code, to paste in a message.
 - **QR code design**: presets, colors, dot and corner shapes, margin, a logo in
   the middle and a caption. The preview is the exact file you download, as PNG
-  (512 to 4096 px) or SVG. Remember to **Save** before downloading.
+  (512 to 4096 px) or SVG. Remember to **Save design** before downloading: the
+  button then reads *Design saved* until the next change. On a phone or a
+  tablet the controls fold behind **Customize the design**.
 - **QR codes per table**: one code per table or place ("Table 5", "Dance
   floor"), with the same design and the place's name as its caption. Photos sent
   after scanning one are tagged with it: the *Photos* tab filters by place and
@@ -105,6 +126,9 @@ not in the chart. **Show as a table** lists the same numbers.
   per-guest limit, and needs HTTPS for the camera. *New link* replaces it (the
   booth set up with the old one stops), *Turn off* disables it.
 - **Printable poster**: an A4 card with the event name, date and QR code.
+- **All the photos**: one ZIP at full size, of the visible photos, the
+  favorites, or everything including pending and hidden photos. The same
+  archive as the *Download* menu of the *Photos* tab.
 - **Printable album**: a PDF to send to a printer, with a cover (name, date,
   logo, number of photos), then the visible photos (or the favorites) in the
   order they were taken, 1, 2 or 4 per A4 page, each credited to the guest who
@@ -138,6 +162,19 @@ not in the chart. **Show as a table** lists the same numbers.
   at once, for everyone. Use it if the code leaked.
 
 ### Settings
+
+The outline beside the form jumps between sections; on a phone, the *Jump to*
+picker under the top bar does. A value the event can't take (a one-letter name,
+a 3-character access code) is pointed out before anything is sent: the field
+says why in your language and takes the focus, and the save bar counts the
+fields left to fix (*2 fields need attention*, a button that leads to the
+first).
+
+Leaving a form with unsaved changes asks first, here and in every settings
+page: another tab, the top bar, the settings menu or signing out opens *Leave
+without saving?* (**Stay** or **Discard changes**). Closing or reloading the
+browser tab gets the browser's own warning. The browser's back button isn't
+caught: save before using it.
 
 | Section | Setting | What it does |
 |---|---|---|

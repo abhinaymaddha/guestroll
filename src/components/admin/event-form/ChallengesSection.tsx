@@ -25,7 +25,7 @@ export function ChallengesSection({ form, set, errors }: SectionProps) {
         <ol className="space-y-2">
           {list.map((challenge, i) => (
             <li key={challenge.id || `new-${i}`} className="flex items-center gap-1.5">
-              <span className="w-6 shrink-0 text-right text-sm tabular-nums text-ink-faint">{i + 1}</span>
+              <span className="w-6 shrink-0 text-right text-sm tabular-nums text-ink-muted">{i + 1}</span>
               <Input
                 aria-label={t("admin.challenges.label", { n: i + 1 })}
                 value={challenge.label}
@@ -46,7 +46,12 @@ export function ChallengesSection({ form, set, errors }: SectionProps) {
           ))}
         </ol>
       )}
-      {errors.challenges && <p className="text-sm text-danger">{errors.challenges}</p>}
+      {errors.challenges && (
+        // Focused after a refused save: the list itself has no single field to point at.
+        <p data-field-error tabIndex={-1} className="text-sm text-danger focus:outline-none">
+          {errors.challenges}
+        </p>
+      )}
       {list.length < MAX_CHALLENGES && (
         <Button size="sm" variant="secondary" onClick={() => update([...list, { id: "", label: "" }])}>
           <Plus className="size-4" aria-hidden />

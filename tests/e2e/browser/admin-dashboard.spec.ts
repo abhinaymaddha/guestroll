@@ -21,6 +21,20 @@ test.describe("dashboard", () => {
     await expect(page).toHaveURL(new RegExp(`/admin/events/${event.id}\\?tab=photos`));
     await expect(page.getByRole("tab", { name: "Pending 7" })).toHaveAttribute("aria-selected", "true");
   });
+  test("a switch is named by its label, its hint read as a description", async ({ page, baseURL }) => {
+    const event = await createEvent(await admin(baseURL!));
+    await signInPage(page, baseURL!);
+    await page.goto(`/admin/events/${event.id}?tab=settings`);
+    const videos = page.getByRole("switch", { name: "Accept videos", exact: true });
+    await expect(videos).toBeVisible();
+    await expect(videos).toHaveAccessibleDescription(/.+/);
+    // Its hint toggles it like the label, once per click.
+    const filters = page.getByRole("switch", { name: "Let guests pick a filter", exact: true });
+    const before = await filters.getAttribute("aria-checked");
+    await page.locator(`#${await filters.getAttribute("aria-describedby")}`).click();
+    await expect(filters).not.toHaveAttribute("aria-checked", before!);
+  });
+
   test("names every control of the top bar on a phone, where only icons show", async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signInPage(page, baseURL!);

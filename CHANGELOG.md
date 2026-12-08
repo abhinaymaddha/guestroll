@@ -97,9 +97,49 @@ always run on their own at startup; take a backup first all the same
   every file.
 - Admin: on phones, the top bar's icon-only links and the sign-out button
   keep their names for screen readers.
+- Admin: the QR & sharing tab is grouped in four sections that follow the
+  event (invite guests, during, after, careful), with an outline beside it and
+  a *Jump to* picker on phones and tablets. It has one main button per section,
+  a new card to download every photo as a ZIP, and the QR designer's button
+  reads *Save design*, then *Design saved*. *Generate a new link* sits alone in
+  *Careful*, away from the poster. Once the event has ended, *After the event*
+  comes first from the next visit on; ending it from the tab leaves the
+  sections in place, with the result and the gallery password in view and
+  focused. On phones and tablets the QR designer's controls fold behind
+  *Customize the design*, the code and its PNG and SVG downloads staying in
+  sight, and short choices (dot and corner shapes, the wall's layout, the
+  album's) wrap their labels instead of scrolling them out of sight.
+- Admin: the ZIP, the printable album and the backup say they're preparing
+  until the file starts, can't be started twice by a double click, and show
+  why when the server refuses (no photos yet, another album being made, a
+  session that ended), without saving an error file in Downloads. With no
+  answer after 45 seconds (the backup: 10 minutes), the button frees itself
+  and suggests trying again. The download routes take an optional `dl`
+  parameter for this (see `docs/api.md`).
+- Admin: event settings explain a refused value in the host's language (they
+  showed the API's English sentence in every language), checked before
+  sending; the first field to fix takes the focus, and the save bar counts
+  the fields left (*2 fields need attention*). On phones, a *Jump to* picker
+  reaches every section of the form.
+- Admin: leaving a form with unsaved changes asks first (*Leave without
+  saving?*, **Stay** or **Discard changes**): event settings, the QR design,
+  account, mail, webhooks, cloud, backup schedule, team and gallery link forms,
+  through another tab, the top bar, the settings menu or signing out. Only
+  closing the browser tab was caught before, and only on event settings.
+- Admin: on a phone, an event's tabs bring the current one into view and fade
+  at an edge with more tabs behind it; tabs show the keyboard focus, and the
+  pending badge reads "405 pending" to screen readers instead of a bare
+  number. A switch is named by its label alone, its hint read as its
+  description. The settings menu's attention dot on phones is read out, counts
+  in the photos tab follow the admin's language instead of the browser's, and
+  the alert address placeholder is translated.
 
 ### Fixed
 
+- Admin: an event's settings tab no longer grows wider than a 320 px phone in
+  French or German: the delete button's long label now wraps. Settings pages no
+  longer grow sideways on phones, and the QR designer, live wall and slideshow
+  controls stay inside their cards in every language.
 - Challenges are no longer cut off on phones: the row of challenges (and of
   filters, and the challenge picker of a shared album) now leaves room for the
   chips' outline and keyboard focus, which were clipped at the top, and fades

@@ -3,6 +3,7 @@
 import { Link2, Plus } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { useT } from "@/components/I18nProvider";
+import { useUnsavedChanges } from "./UnsavedChanges";
 import { Badge, Button, Card, CardTitle, EmptyState, Field, Input, SegmentedControl, Switch, useConfirm } from "@/components/ui";
 import { ApiError, api } from "@/lib/client/api";
 import { errorText } from "@/lib/i18n/errors";
@@ -21,6 +22,7 @@ export function GalleryLinks({ eventId, baseUrl, locale, initial }: { eventId: s
   const [allowDownload, setAllowDownload] = useState(true);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [busy, setBusy] = useState(false);
+  useUnsavedChanges(creating && (label !== "" || password !== ""));
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<{ url: string; password: string | null } | null>(null);
   const confirm = useConfirm();
@@ -71,7 +73,7 @@ export function GalleryLinks({ eventId, baseUrl, locale, initial }: { eventId: s
     <Card className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <CardTitle>{t("admin.gallery.title")}</CardTitle>
+          <CardTitle as="h3">{t("admin.gallery.title")}</CardTitle>
           <p className="max-w-prose text-sm text-ink-muted">{t("admin.gallery.hint")}</p>
         </div>
         {!creating && (
@@ -91,7 +93,7 @@ export function GalleryLinks({ eventId, baseUrl, locale, initial }: { eventId: s
       )}
 
       {creating && (
-        <form onSubmit={create} className="grid gap-4 rounded-lg p-3 ring-1 ring-line sm:grid-cols-2">
+        <form onSubmit={create} className="grid gap-4 rounded-lg p-3 ring-1 ring-line sm:grid-cols-2 [&>*]:min-w-0">
           <Field label={t("admin.gallery.label")}>
             {(field) => <Input {...field} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t("admin.gallery.labelPlaceholder")} maxLength={80} />}
           </Field>

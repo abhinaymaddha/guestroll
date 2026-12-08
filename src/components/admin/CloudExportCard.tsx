@@ -37,7 +37,7 @@ export function CloudExportCard({ eventId, hasFavorites, owner, initial }: { eve
   return (
     <Card className="space-y-4">
       <div className="space-y-1">
-        <CardTitle>{t("admin.cloud.exportTitle")}</CardTitle>
+        <CardTitle as="h3">{t("admin.cloud.exportTitle")}</CardTitle>
         <p className="text-sm text-ink-muted">{state.configured ? t("admin.cloud.exportHint") : owner ? t("admin.cloud.notConfigured") : t("admin.cloud.notConfiguredOrganizer")}</p>
       </div>
       {!state.configured ? (
@@ -50,7 +50,7 @@ export function CloudExportCard({ eventId, hasFavorites, owner, initial }: { eve
         <>
           <div className="flex flex-wrap items-center gap-3">
             {hasFavorites && (
-              <SegmentedControl composite name={t("admin.album.photos")} value={scope} options={["visible", "favorites"] as const} onChange={setScope} label={(s) => t(`admin.album.scopes.${s}`)} />
+              <SegmentedControl composite fit name={t("admin.album.photos")} value={scope} options={["visible", "favorites"] as const} onChange={setScope} label={(s) => t(`admin.album.scopes.${s}`)} />
             )}
             <Button variant="secondary" onClick={send} loading={busy} disabled={Boolean(active)}>
               <CloudUpload className="size-4" aria-hidden />

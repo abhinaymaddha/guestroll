@@ -180,13 +180,13 @@ export function SlideshowExport({ eventId, eventName, eventDate, accent, hasFavo
   return (
     <Card className="space-y-5">
       <div className="space-y-1">
-        <CardTitle>{t("admin.slideshow.title")}</CardTitle>
+        <CardTitle as="h3">{t("admin.slideshow.title")}</CardTitle>
         <p className="max-w-prose text-sm text-ink-muted">{t("admin.slideshow.hint")}</p>
       </div>
-      <div className="grid gap-5 md:grid-cols-[1fr_10rem]">
+      <div className="grid gap-5 md:grid-cols-[1fr_10rem] [&>*]:min-w-0">
         <div className="space-y-2">
           <p className="text-sm font-medium">{t("admin.slideshow.format")}</p>
-          <SegmentedControl composite name={t("admin.slideshow.format")} value={size} options={["landscape", "portrait"] as const} onChange={setSize} label={(v) => t(`admin.slideshow.formats.${v}`)} />
+          <SegmentedControl composite fit name={t("admin.slideshow.format")} value={size} options={["landscape", "portrait"] as const} onChange={setSize} label={(v) => t(`admin.slideshow.formats.${v}`)} />
         </div>
         <Field label={t("admin.wallSettings.seconds")}>
           {(field) => <Input {...field} type="number" min={2} max={8} value={perPhoto} onChange={(e) => setPerPhoto(Math.min(8, Math.max(2, Number(e.target.value) || 4)))} />}
@@ -211,7 +211,8 @@ export function SlideshowExport({ eventId, eventName, eventDate, accent, hasFavo
             {t("common.cancel")}
           </Button>
         ) : (
-          <Button onClick={render}>
+          // Secondary: the After section's one primary action is creating a gallery link.
+          <Button variant="secondary" onClick={render}>
             <Film className="size-4" aria-hidden />
             {t("admin.slideshow.create")}
           </Button>

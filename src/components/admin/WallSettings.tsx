@@ -29,7 +29,7 @@ export function WallSettings({ eventId, initial, hasChallenges, guestbook }: { e
     <Card className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <CardTitle>{t("admin.share.wall")}</CardTitle>
+          <CardTitle as="h3">{t("admin.share.wall")}</CardTitle>
           <p className="max-w-prose text-sm text-ink-muted">{t("admin.share.wallHint")}</p>
         </div>
         <a href={`/admin/events/${eventId}/wall`} target="_blank" className={buttonClass("primary")}>
@@ -37,10 +37,10 @@ export function WallSettings({ eventId, initial, hasChallenges, guestbook }: { e
           {t("admin.share.wall")}
         </a>
       </div>
-      <div className="grid gap-5 md:grid-cols-[1fr_10rem]">
+      <div className="grid gap-5 md:grid-cols-[1fr_10rem] [&>*]:min-w-0">
         <div className="space-y-2">
           <p className="text-sm font-medium">{t("admin.wallSettings.layout")}</p>
-          <SegmentedControl composite name={t("admin.wallSettings.layout")} value={style.layout} options={WALL_LAYOUTS} onChange={(v) => set("layout", v)} label={(v) => t(`admin.wallSettings.layouts.${v}`)} />
+          <SegmentedControl composite fit name={t("admin.wallSettings.layout")} value={style.layout} options={WALL_LAYOUTS} onChange={(v) => set("layout", v)} label={(v) => t(`admin.wallSettings.layouts.${v}`)} />
           <p className="text-xs text-ink-muted">{t(`admin.wallSettings.layoutHints.${style.layout}`)}</p>
         </div>
         <Field label={t("admin.wallSettings.seconds")}>
@@ -49,7 +49,7 @@ export function WallSettings({ eventId, initial, hasChallenges, guestbook }: { e
           )}
         </Field>
       </div>
-      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2 [&>*]:min-w-0">
         <Switch label={t("admin.wallSettings.showNames")} checked={style.showNames} onChange={(v) => set("showNames", v)} />
         <Switch label={t("admin.wallSettings.showQr")} checked={style.showQr} onChange={(v) => set("showQr", v)} />
         <Switch label={t("admin.wallSettings.favoritesOnly")} checked={style.favoritesOnly} onChange={(v) => set("favoritesOnly", v)} />
