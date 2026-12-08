@@ -1,7 +1,9 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { seal } from "@/lib/crypto/secretBox";
 import { getDb } from "@/lib/db/client";
+import { dropPendingMailsWithLink } from "@/lib/mail/outbox";
 import { shareLinks, type ShareLinkRow } from "@/lib/db/schema";
 import { newId, randomToken } from "@/lib/security/ids";
 
@@ -11,6 +13,8 @@ export interface ShareInput {
   label?: string;
   allowDownload: boolean;
   favoritesOnly?: boolean;
+  /** The souvenir album's link: its password is also kept sealed, for the hosts to read again. */
+  souvenir?: boolean;
   /** Epoch ms, or null for a link that never expires. */
   expiresAt: number | null;
 }
@@ -29,6 +33,8 @@ export function createShareLink(input: ShareInput): ShareLinkRow {
       label: input.label?.trim().slice(0, 80) ?? "",
       allowDownload: input.allowDownload,
       favoritesOnly: input.favoritesOnly ?? false,
+      souvenir: input.souvenir ?? false,
+      passwordSealed: input.souvenir ? seal(input.password) : null,
       expiresAt: input.expiresAt,
     })
     .returning()
@@ -39,14 +45,20 @@ export function listShareLinks(eventId: string): ShareLinkRow[] {
   return getDb().select().from(shareLinks).where(eq(shareLinks.eventId, eventId)).orderBy(desc(shareLinks.createdAt)).all();
 }
 
+/**
+ * The link stops working at once. Emails still queued with it (the souvenir
+ * album's) would only deliver a dead link: they go, and their guests count as
+ * not emailed until the next publish.
+ */
 export function revokeShareLink(id: string, eventId: string): boolean {
-  return (
+  const revoked =
     getDb()
       .update(shareLinks)
       .set({ revokedAt: Date.now() })
       .where(and(eq(shareLinks.id, id), eq(shareLinks.eventId, eventId), isNull(shareLinks.revokedAt)))
-      .run().changes > 0
-  );
+      .run().changes > 0;
+  if (revoked) dropPendingMailsWithLink(eventId, { only: id });
+  return revoked;
 }
 
 export function getShareByToken(token: string): ShareLinkRow | undefined {
@@ -79,6 +91,7 @@ export function toShareDto(share: ShareLinkRow) {
     label: share.label,
     allowDownload: share.allowDownload,
     favoritesOnly: share.favoritesOnly,
+    souvenir: share.souvenir,
     expiresAt: share.expiresAt,
     revokedAt: share.revokedAt,
     views: share.views,

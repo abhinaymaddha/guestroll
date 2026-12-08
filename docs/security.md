@@ -130,6 +130,14 @@ formula (`=`, `+`, `-`, `@`) is kept as text.
   ceiling across all IPs.
 - Generated passwords (`xxxx-xxxx-xxxx-xxxx`, ~82 bits) are shown once and
   never stored in clear.
+- **Souvenir links** are gallery links limited to the photos of the event's
+  souvenir album that are still visible: the album is re-read on every
+  request, so a photo removed from it or hidden stops showing at once, its
+  original and thumbnail included. They don't show the guestbook. Their
+  password is kept sealed as well as hashed (AES-256-GCM, with a key derived
+  from `SESSION_SECRET`), so the hosts can read it again in the *Souvenir*
+  tab; it is never sent to webhooks. Changing `SESSION_SECRET` makes it
+  unreadable (the link still works with the password the guests have).
 
 ## Updates
 
@@ -185,8 +193,39 @@ formula (`=`, `+`, `-`, `@`) is kept as text.
 ## Email
 
 - Guest addresses are **opt-in**, offered only on events whose hosts asked for
-  them, used for that event's album only, and deleted with the event. A guest
-  can remove theirs from the page.
+  them (or turned on sending the souvenir album on its own), marked optional,
+  used for that event's album emails only (the end-of-event gallery email and
+  the souvenir album's thank-you), and deleted with the event. A guest can
+  remove theirs from the event page, or from the link at the bottom of the
+  souvenir email.
+- A guest who changes their address gets a new contact: the emails still
+  waiting for the old address are dropped, and the delete link sent to the
+  old one can't delete the new one.
+- What is stored: the address, the guest's language, the guest's random id
+  and the event, in `guest_contacts`; and, while an email waits or for the
+  outbox's history, the rendered email in `outbox`. Deleting an address
+  deletes every copy of it for that event (the same address left from two
+  phones included) and the album emails to it: waiting ones are never sent,
+  and a souvenir email already sent keeps only an HMAC of the address (the
+  outbox's dedupe key, keyed with `SESSION_SECRET`), so leaving the same
+  address again doesn't bring a second one.
+- The delete link carries the contact's id and an HMAC of it (SHA-256, keyed
+  from `SESSION_SECRET`, 192 bits): it can't be guessed or turned into
+  another guest's link. Opening it only shows a page with a button: mail
+  scanners that open every link don't delete anything. The button's request is
+  same-origin only, and answers the same whether the address was still there.
+  The page keeps the site's `same-origin` referrer policy: the browser sends
+  its origin with the form (`no-referrer` would make it `null`), and the token
+  never leaves the site in a `Referer`.
+- Addresses are never shown to other guests or to the hosts (the *Souvenir*
+  tab shows counts; the owners' *Recent emails* list in *Settings →
+  Notifications* shows a guest's email as `•••`, an SMTP error quoting the
+  address included), never in a ZIP, an export, a webhook, analytics or the
+  logs. Each address gets the souvenir email once: the outbox's dedupe key is
+  the event and that HMAC of the address.
+- A souvenir email in the queue remembers the link it carries. Revoking that
+  link drops the ones still waiting, and the sender checks the link again just
+  before each email, so none leaves with a revoked or expired link.
 - The SMTP password set in the admin is encrypted at rest and never sent back
   to the browser. It is only kept for the server and account it was typed for:
   changing either asks for it again, so another owner can't redirect it to a
