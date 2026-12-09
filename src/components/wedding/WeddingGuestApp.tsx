@@ -4,7 +4,6 @@
 import { Heart, Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useT } from "@/components/I18nProvider";
-import { Lightbox } from "@/components/guest/Lightbox";
 import { mediaUrl, formatDuration } from "@/components/guest/PhotoGrid";
 import { useHearts } from "@/components/guest/useHearts";
 import { cn } from "@/components/ui";
@@ -15,6 +14,7 @@ import { pluralSuffix } from "@/lib/i18n/plural";
 import type { PhotoDto } from "@/lib/photos";
 import type { Team, TeamScores } from "@/lib/teams";
 import type { WeddingHeaderData } from "@/lib/wedding";
+import { WeddingViewer } from "./WeddingViewer";
 import { WeddingCapture } from "./WeddingCapture";
 import { WeddingHeader } from "./WeddingHeader";
 
@@ -131,7 +131,11 @@ export function WeddingGuestApp({ event, header, guestName, initialTeam, suggest
   const hearts = useHearts(event.slug, patchPhoto, t);
 
   const merge = (list: PhotoDto[], more: PhotoDto[]) => [...list, ...more.filter((p) => !list.some((q) => q.id === p.id))];
+  const loadingRef = useRef(false);
   async function loadMore() {
+    // The viewer asks for more as the guest nears the end: once at a time.
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     if (view === "all" && album?.cursor != null) {
       const data = await fetchPage("all", album.cursor);
@@ -143,6 +147,7 @@ export function WeddingGuestApp({ event, header, guestName, initialTeam, suggest
         setCursor(data.nextCursor);
       }
     }
+    loadingRef.current = false;
     setLoading(false);
   }
 
@@ -277,11 +282,13 @@ export function WeddingGuestApp({ event, header, guestName, initialTeam, suggest
       </div>
 
       {open !== null && (
-        <Lightbox
+        <WeddingViewer
           photos={shown}
           index={open}
           onIndex={setOpen}
-          canDownload={(p) => p.mine}
+          teams={teamsOn ? teamName : null}
+          hasMore={shownCursor !== null}
+          onLoadMore={() => void loadMore()}
           onReact={event.reactions ? hearts.react : undefined}
           reactError={hearts.error}
           onDelete={async (photo) => {
