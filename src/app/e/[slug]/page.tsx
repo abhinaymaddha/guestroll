@@ -28,6 +28,7 @@ import { weddingHeader, weddingSkin } from "@/lib/wedding";
 import { WeddingBackdrop } from "@/components/wedding/WeddingBackdrop";
 import { WeddingGuestApp } from "@/components/wedding/WeddingGuestApp";
 import { WeddingHeader } from "@/components/wedding/WeddingHeader";
+import { WeddingUnlock } from "@/components/wedding/WeddingUnlock";
 import { weddingFontVars } from "@/components/wedding/fonts";
 
 export const dynamic = "force-dynamic";
@@ -116,8 +117,17 @@ export default async function GuestPage({ params, searchParams }: Props) {
         <div className={`wedding ${weddingFontVars} relative isolate min-h-dvh`}>
           <WeddingBackdrop />
           <main lang={locale} className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 px-[18px] pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-            <WeddingHeader data={weddingHeader(event)} />
-            {body}
+            {canJoinFreely(event) ? (
+              <>
+                <WeddingHeader data={weddingHeader(event)} />
+                {body}
+              </>
+            ) : (
+              <>
+                <WeddingHeader data={weddingHeader(event)} welcome />
+                <WeddingUnlock slug={event.slug} />
+              </>
+            )}
           </main>
         </div>
       </I18nProvider>
