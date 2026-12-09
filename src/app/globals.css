@@ -412,3 +412,66 @@ h3 {
 .release-notes a {
   text-decoration: underline;
 }
+
+/*
+ * Fork addition: the #ShivaNay guest skin ("frosted glass on an ivory invitation").
+ * Pins a light palette whatever the phone's theme, so every token-based piece
+ * inside (viewer, upload tray, dialogs) follows it.
+ */
+:root:has(.wedding) {
+  color-scheme: light;
+  background: #fff8f3;
+}
+.wedding {
+  color-scheme: light;
+  --color-canvas: #fff8f3;
+  --color-surface: #ffffff;
+  --color-sunken: #f6e9e6;
+  --color-sunken-2: #efdcd8;
+  --color-line: #ecd9d6;
+  --color-line-2: #ddc2c0;
+  --color-ink: #3b1f2b;
+  --color-ink-soft: #5c3f4b;
+  --color-ink-muted: #6e4d59;
+  --color-ink-faint: #9c8089;
+  --color-accent: #a3185a;
+  --color-accent-ink: #ffffff;
+  --color-danger: #b3261e;
+  --color-ok: #2f6b45;
+  --color-heart: #e2457e;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  background: #fff8f3;
+  color: var(--color-ink);
+}
+.wedding-lattice {
+  background-image:
+    repeating-linear-gradient(45deg, rgb(226 69 126 / 0.055) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(-45deg, rgb(226 69 126 / 0.055) 0 1px, transparent 1px 22px);
+}
+.wedding-wash {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+}
+.wedding-glass {
+  background: rgb(255 255 255 / 0.55);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow: 0 8px 24px rgb(163 24 90 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+.wedding-glass-primary {
+  background: rgb(163 24 90 / 0.84);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  box-shadow: 0 14px 34px rgb(163 24 90 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  color: #fff;
+}
+.wedding-chip {
+  background: rgb(255 255 255 / 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgb(255 255 255 / 0.7);
+}

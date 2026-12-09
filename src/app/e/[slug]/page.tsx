@@ -24,6 +24,11 @@ import { canEnterEvent, canJoinFreely, reactionsOpen, uploadState } from "@/lib/
 import { withReactions } from "@/lib/reactions";
 import { SLUG_PATTERN } from "@/lib/security/ids";
 import { currentSpot } from "@/lib/spots";
+import { weddingHeader, weddingSkin } from "@/lib/wedding";
+import { WeddingBackdrop } from "@/components/wedding/WeddingBackdrop";
+import { WeddingGuestApp } from "@/components/wedding/WeddingGuestApp";
+import { WeddingHeader } from "@/components/wedding/WeddingHeader";
+import { weddingFontVars } from "@/components/wedding/fonts";
 
 export const dynamic = "force-dynamic";
 
@@ -66,11 +71,33 @@ export default async function GuestPage({ params, searchParams }: Props) {
     const uploaded = viewer.guestId ? countGuestPhotos(event.id, viewer.guestId) : 0;
     const state = uploadState(event, viewer, uploaded);
     const rows = listPhotos(event, asGuest, { limit: 48 });
+    const initialPhotos = reactionsOpen(event) ? withReactions(rows.map((p) => toPhotoDto(p, asGuest, undefined, event)), asGuest.guestId) : rows.map((p) => toPhotoDto(p, asGuest, undefined, event));
+    if (weddingSkin()) {
+      return (
+        <I18nProvider locale={locale} messages={messages[locale]}>
+          <div className={`wedding ${weddingFontVars} relative isolate min-h-dvh`}>
+            <WeddingBackdrop />
+            <main lang={locale} className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-[18px] pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+              <WeddingGuestApp
+                event={publicEvent}
+                header={weddingHeader(event)}
+                guestName={guest.name ?? null}
+                initialPhotos={initialPhotos}
+                initialCursor={rows.length === 48 ? rows[rows.length - 1].createdAt : null}
+                closedReason={state.open ? null : state.reason === "locked" ? "closed" : state.reason}
+                remaining={event.maxPhotosPerGuest > 0 ? Math.max(event.maxPhotosPerGuest - uploaded, 0) : null}
+                spot={spot ? { id: spot.id, label: spot.label, remember: rememberSpot } : null}
+              />
+            </main>
+          </div>
+        </I18nProvider>
+      );
+    }
     body = (
       <GuestApp
         event={publicEvent}
         guestName={guest.name ?? null}
-        initialPhotos={reactionsOpen(event) ? withReactions(rows.map((p) => toPhotoDto(p, asGuest, undefined, event)), asGuest.guestId) : rows.map((p) => toPhotoDto(p, asGuest, undefined, event))}
+        initialPhotos={initialPhotos}
         initialCursor={rows.length === 48 ? rows[rows.length - 1].createdAt : null}
         closedReason={state.open ? null : state.reason === "locked" ? "closed" : state.reason}
         remaining={event.maxPhotosPerGuest > 0 ? Math.max(event.maxPhotosPerGuest - uploaded, 0) : null}
@@ -80,6 +107,20 @@ export default async function GuestPage({ params, searchParams }: Props) {
         initialMessages={event.guestbookEnabled ? listMessages(event, asGuest).map((m) => toMessageDto(m, asGuest)) : []}
         spot={spot ? { id: spot.id, label: spot.label, remember: rememberSpot } : null}
       />
+    );
+  }
+
+  if (weddingSkin()) {
+    return (
+      <I18nProvider locale={locale} messages={messages[locale]}>
+        <div className={`wedding ${weddingFontVars} relative isolate min-h-dvh`}>
+          <WeddingBackdrop />
+          <main lang={locale} className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 px-[18px] pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+            <WeddingHeader data={weddingHeader(event)} />
+            {body}
+          </main>
+        </div>
+      </I18nProvider>
     );
   }
 
