@@ -20,6 +20,12 @@ function analyticsSources(settings: AnalyticsSettings | null): { script: string;
  * code. API routes have no HTML; media answers carry their own sandboxing CSP.
  */
 export function proxy(request: NextRequest) {
+  // Fork addition: www.<host> forwards to the PUBLIC_URL host, so guests keep one session.
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "";
+  const publicUrl = process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL) : null;
+  if (publicUrl && host.toLowerCase() === `www.${publicUrl.host}`) {
+    return NextResponse.redirect(new URL(request.nextUrl.pathname + request.nextUrl.search, publicUrl.origin), 308);
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
   const tracker = analyticsForPage(request.headers, request.nextUrl.pathname);
