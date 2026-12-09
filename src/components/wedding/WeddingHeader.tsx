@@ -25,7 +25,7 @@ export function WeddingHeader({ data, welcome = false }: { data: WeddingHeaderDa
       style={{ paddingTop: welcome ? 74 : 46, background: "radial-gradient(ellipse 70% 60% at 50% 55%, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 75%)" }}
     >
       <Arch />
-      {data.blessing && !welcome && <p className="relative font-[family-name:var(--font-cormorant)] text-[15px] tracking-[0.04em] text-[#A3185A]">{data.blessing}</p>}
+      {data.blessing && !welcome && <p className="relative font-[family-name:var(--font-devanagari),var(--font-cormorant)] text-[15px] tracking-[0.04em] text-[#A3185A]">{data.blessing}</p>}
       {script && (
         <p className={`relative mx-auto font-[family-name:var(--font-script)] text-[#2F4A3A] ${welcome ? "max-w-[230px] text-[29px] leading-[1.15]" : "mt-2.5 text-[34px] leading-[1.1]"}`}>{script}</p>
       )}
@@ -46,7 +46,16 @@ export function WeddingHeader({ data, welcome = false }: { data: WeddingHeaderDa
         <h1 className={`relative mt-3.5 ${name}`}>{first}</h1>
       )}
       {data.tagline && <p className="mt-3 font-[family-name:var(--font-cormorant)] text-[19px] font-medium text-[#A3185A]">{data.tagline}</p>}
-      {data.details && !welcome && <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6E4D59]">{data.details}</p>}
+      {data.details && !welcome && (
+        // "Date · Venue" from WEDDING_DETAILS: the date on its own line, set darker, as on the printed card.
+        <p className="mt-2.5 font-[family-name:var(--font-cormorant)] text-[17px] leading-[1.4] font-medium text-[#5E3F4B] lining-nums">
+          {data.details.split(" · ").map((part, i) => (
+            <span key={i} className={i === 0 ? "block font-semibold text-[#3B1F2B]" : "block"}>
+              {part}
+            </span>
+          ))}
+        </p>
+      )}
       {data.invite && !welcome && <p className="mt-3.5 font-[family-name:var(--font-cormorant)] text-[18px] text-[#3B1F2B] italic">{data.invite}</p>}
     </header>
   );
