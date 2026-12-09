@@ -1,3 +1,5 @@
+import { GuestsPanel } from "@/components/admin/GuestsPanel";
+import { listGuests } from "@/lib/trustedGuests";
 import { ExternalLink } from "lucide-react";
 import { DeleteEvent } from "@/components/admin/DeleteEvent";
 import { DuplicateEvent } from "@/components/admin/DuplicateEvent";
@@ -27,7 +29,7 @@ import { souvenirState } from "@/lib/souvenir/page";
 import { eventUrl } from "@/lib/urls";
 import { requireEventAdminPage } from "@/lib/auth/guard";
 
-const TABS = ["photos", "guestbook", "stats", "souvenir", "share", "settings"] as const;
+const TABS = ["photos", "guests", "guestbook", "stats", "souvenir", "share", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
@@ -92,6 +94,7 @@ export default async function EventPage({ params, searchParams }: Props) {
       />
 
       {tab === "photos" && <ModerationPanel eventId={event.id} pendingCount={pending} challenges={event.challenges} spots={spots} unplaced={unplaced} />}
+      {tab === "guests" && <GuestsPanel eventId={event.id} initial={listGuests(event.id)} preModeration={event.moderation === "pre"} />}
       {tab === "guestbook" && <GuestbookPanel eventId={event.id} locale={locale} />}
       {tab === "stats" && <StatsPanel stats={getStats(event.id)} locale={locale} challenges={event.challenges} spots={spots} unplaced={unplaced} hearts={event.sharedAlbum !== "off" && event.guestReactions} />}
       {tab === "souvenir" && <SouvenirPanel eventId={event.id} baseUrl={url.slice(0, url.indexOf("/e/"))} initial={souvenirState(row, { admin: admin.scope })} />}

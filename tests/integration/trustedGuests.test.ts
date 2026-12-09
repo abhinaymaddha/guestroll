@@ -55,4 +55,45 @@ describe("trusted guests", () => {
     const elsewhere = add(other.id, "carol", "pending");
     expect(trusted.trustGuestsOfPhotos([elsewhere.id], event.id)).toEqual({ changed: 0, guests: 0 });
   });
+
+  it("lists guests with counts, trust, a number for the unnamed, and the waiting ones first", async () => {
+    const { event, add, trusted } = await setup();
+    add(event.id, "alice", "visible");
+    add(event.id, "bob", "pending");
+    add(event.id, "bob", "hidden");
+    trusted.applyGuestAction(event.id, "alice", "trust");
+    const guests = trusted.listGuests(event.id);
+    expect(guests.map((g) => g.guestId)).toEqual(["bob", "alice"]);
+    const [bob, alice] = guests;
+    expect(bob).toMatchObject({ number: 2, trusted: false, photos: 2, pending: 1, visible: 0, hidden: 1 });
+    expect(bob.recent).toHaveLength(2);
+    expect(alice).toMatchObject({ number: 1, trusted: true, photos: 1, pending: 0, visible: 1 });
+  });
+
+  it("untrust, approve and hide act on one guest only", async () => {
+    const { event, pre, add, statusOf, trusted } = await setup();
+    const a = add(event.id, "alice", "pending");
+    const aLive = add(event.id, "alice", "visible");
+    const b = add(event.id, "bob", "pending");
+
+    expect(trusted.applyGuestAction(event.id, "alice", "trust")).toEqual({ changed: 1 });
+    expect(trusted.applyGuestAction(event.id, "alice", "untrust")).toEqual({ changed: 0 });
+    expect(trusted.uploadStatus(pre, "alice")).toBe("pending");
+    // Untrusting leaves what is live alone.
+    expect(statusOf(a.id)).toBe("visible");
+
+    expect(trusted.applyGuestAction(event.id, "bob", "approve")).toEqual({ changed: 1 });
+    expect(statusOf(b.id)).toBe("visible");
+
+    expect(trusted.applyGuestAction(event.id, "alice", "hide")).toEqual({ changed: 2 });
+    expect(statusOf(a.id)).toBe("hidden");
+    expect(statusOf(aLive.id)).toBe("hidden");
+    expect(statusOf(b.id)).toBe("visible");
+  });
+
+  it("keeps a trusted guest whose photos were all deleted, so they can be untrusted", async () => {
+    const { event, trusted } = await setup();
+    trusted.applyGuestAction(event.id, "ghost", "trust");
+    expect(trusted.listGuests(event.id)).toEqual([expect.objectContaining({ guestId: "ghost", trusted: true, photos: 0, lastAt: null })]);
+  });
 });
