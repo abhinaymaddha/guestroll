@@ -3,6 +3,7 @@ import { BULK_CHUNK, SELECT_MAX } from "@/lib/constants";
 import { apiError, readJson, requireEventAdmin } from "@/lib/http";
 import { changePhotoStatus, countPhotosByFilter, countPhotosBySpot, deletePhotos, listPhotoIds, listPhotos, setFavorite, setPhotoStatus, toPhotoDto, eventBlurThreshold } from "@/lib/photos";
 import { withReactions } from "@/lib/reactions";
+import { trustGuestsOfPhotos } from "@/lib/trustedGuests";
 
 type Context = RouteContext<"/api/admin/events/[id]/photos">;
 const STATUSES = new Set(["visible", "pending", "hidden"] as const);
@@ -82,8 +83,11 @@ export async function POST(request: Request, { params }: Context) {
     case "favorite":
     case "unfavorite":
       return NextResponse.json({ changed: setFavorite(ids, event.id, body.action === "favorite") });
+    case "trust":
+      // Fork addition: trust the photos' guests, publishing all their waiting photos.
+      return NextResponse.json(trustGuestsOfPhotos(ids, event.id));
     default:
-      return apiError("bad_request", { action: "approve | hide | delete | favorite | unfavorite" });
+      return apiError("bad_request", { action: "approve | hide | delete | favorite | unfavorite | trust" });
   }
 }
 

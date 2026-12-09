@@ -1,14 +1,15 @@
 "use client";
 
-import { Check, EllipsisVertical, EyeOff, Star, StarOff, Trash2, X } from "lucide-react";
+import { Check, EllipsisVertical, EyeOff, Star, StarOff, Trash2, UserCheck, X } from "lucide-react";
 import { useT } from "@/components/I18nProvider";
 import { cn } from "@/components/ui";
 import { Menu } from "./Menu";
 
-export type BulkAction = "approve" | "hide" | "favorite" | "unfavorite" | "delete";
+export type BulkAction = "approve" | "trust" | "hide" | "favorite" | "unfavorite" | "delete";
 
 const ACTIONS = [
   { action: "approve", icon: Check },
+  { action: "trust", icon: UserCheck },
   { action: "hide", icon: EyeOff },
   { action: "favorite", icon: Star, secondary: true },
   { action: "unfavorite", icon: StarOff, secondary: true },

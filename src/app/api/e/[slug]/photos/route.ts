@@ -14,6 +14,7 @@ import {
   listPhotos,
   toPhotoDto,
 } from "@/lib/photos";
+import { uploadStatus } from "@/lib/trustedGuests";
 import { albumShared, canEnterEvent, captionsOpen, guestCaptionStatus, reactionsOpen, uploadState, type Viewer } from "@/lib/policy";
 import { CAPTION_HEADER, decodeCaptionHeader, parseCaption } from "@/lib/caption";
 import { withReactions } from "@/lib/reactions";
@@ -264,7 +265,7 @@ async function receiveVideo(
         bytes: upload.bytes,
         mediaType: video.mediaType,
         durationMs: video.durationMs,
-        status: event.moderation === "pre" ? "pending" : "visible",
+        status: uploadStatus(event, guestId),
         challengeId,
         spotId: uploadSpotId(event, url.searchParams.get("at"), session),
         uploadKey,
@@ -303,7 +304,7 @@ async function store(
       width: processed.width,
       height: processed.height,
       bytes: processed.files.original.length,
-      status: event.moderation === "pre" ? "pending" : "visible",
+      status: uploadStatus(event, guestId),
       challengeId,
       // Checked again after the files are written: the place may have been deleted meanwhile.
       spotId: spotId && getSpot(event.id, spotId) ? spotId : null,

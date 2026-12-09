@@ -471,6 +471,22 @@ export const cloudExports = sqliteTable(
   (t) => [index("cloud_exports_event_idx").on(t.eventId, t.createdAt)],
 );
 
+/**
+ * Guests the hosts trusted (fork addition): with pre-moderation on, their
+ * uploads skip the queue and go live at once. Keyed by the guest's cookie id.
+ */
+export const trustedGuests = sqliteTable(
+  "trusted_guests",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    guestId: text("guest_id").notNull(),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.guestId] })],
+);
+
 export type EventRow = typeof events.$inferSelect;
 export type PhotoRow = typeof photos.$inferSelect;
 export type SpotRow = typeof spots.$inferSelect;

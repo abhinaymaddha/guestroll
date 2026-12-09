@@ -14,6 +14,7 @@ import { matchesFilter, type PhotoFilter } from "./useAdminPhotos";
 /** What an action does to a photo, so the list can follow without reloading. */
 export const EFFECT: Record<Exclude<BulkAction, "delete">, Partial<PhotoDto>> = {
   approve: { status: "visible" },
+  trust: { status: "visible" },
   hide: { status: "hidden" },
   favorite: { favorite: true },
   unfavorite: { favorite: false },
@@ -69,9 +70,20 @@ export function usePhotoActions(eventId: string, filter: PhotoFilter, list: List
     try {
       // Approving takes along the waiting captions the hosts were shown, those words only.
       const seen = action === "approve" ? (chunk: readonly string[]) => ({ captions: shownCaptions(current.current, chunk) }) : undefined;
+      let guests = 0;
       const n = await runBulk(`/api/admin/events/${eventId}/photos`, action, ids, seen, (result) => {
         if (Array.isArray(result.captionsApproved)) for (const id of result.captionsApproved) if (typeof id === "string") captionsApproved.add(id);
+        if (typeof result.guests === "number") guests += result.guests;
       });
+      if (action === "trust") {
+        notice.success(t(`admin.moderation.done.trust${pluralSuffix(locale, guests)}`, { n: guests }));
+        setBusy(false);
+        // Other photos of the same guests changed too: fetch the list again.
+        list.reload();
+        void list.refreshCounts();
+        router.refresh();
+        return true;
+      }
       notice.success(t(`admin.moderation.done.${action}${pluralSuffix(locale, n)}`, { n }), !undoing && undo ? { label: t("admin.moderation.undo"), onClick: undo } : undefined);
     } catch (error) {
       ok = false;

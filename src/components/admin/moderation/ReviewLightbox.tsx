@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- photos come from an auth-checked route, not a static asset */
-import { Check, ChevronLeft, ChevronRight, EyeOff, Heart, MapPin, Star, StarOff, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, EyeOff, Heart, MapPin, Star, StarOff, Trash2, UserCheck, X } from "lucide-react";
 import { useEffect } from "react";
 import { mediaUrl } from "@/components/guest/PhotoGrid";
 import { useLocale, useT } from "@/components/I18nProvider";
@@ -133,6 +133,10 @@ export function ReviewLightbox({ photos, index, total, places, busy, onIndex, on
               <Button size="sm" onClick={() => onAction("approve", photo)} disabled={busy} aria-keyshortcuts="a">
                 <Check className="size-4" aria-hidden />
                 {t("admin.moderation.approve")}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => onAction("trust", photo)} disabled={busy}>
+                <UserCheck className="size-4" aria-hidden />
+                {t("admin.moderation.trust")}
               </Button>
               <Button size="sm" variant="secondary" onClick={() => onAction("hide", photo)} disabled={busy} aria-keyshortcuts="h">
                 <EyeOff className="size-4" aria-hidden />
