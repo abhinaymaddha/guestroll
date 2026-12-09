@@ -183,7 +183,7 @@ export function WeddingGuestApp({ event, header, guestName, initialTeam, initial
     <>
       <WeddingHeader data={header} />
       <div className="flex flex-col gap-4 pb-28">
-        {teamsOn && event.reactions && <Scoreboard names={teamName} scores={scores} mine={team} />}
+        {teamsOn && event.reactions && <Scoreboard names={teamName} scores={scores} />}
 
         {event.albumShared && (
           <div role="tablist" aria-label={t("guest.wedding.album")} className="wedding-glass sticky top-2 z-20 grid grid-cols-2 gap-1 rounded-full p-1">
@@ -302,30 +302,35 @@ const TEAM_RING: Record<Team, string> = {
 };
 const TEAM_DOT: Record<Team, string> = { bride: "bg-[#A3185A]", groom: "bg-[#C8A25A]" };
 
-/** Fork addition: hearts each side's photos received, the leader first in weight. */
-function Scoreboard({ names, scores, mine }: { names: Record<Team, string>; scores: TeamScores; mine: Team | null }) {
+/**
+ * Fork addition: hearts each side's photos received, as one hairline thread:
+ * magenta from the bride's end, gold from the groom's, a heart where they meet.
+ */
+function Scoreboard({ names, scores }: { names: Record<Team, string>; scores: TeamScores }) {
   const t = useT();
-  const locale = useLocale();
-  const lead: Team | null = scores.bride === scores.groom ? null : scores.bride > scores.groom ? "bride" : "groom";
-  const side = (team: Team) => (
-    <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-[20px] px-2 py-2", lead === team && "bg-white/80 shadow-[0_2px_10px_rgb(163_24_90/0.12)]")}>
-      <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
-        <span aria-hidden className={cn("size-2.5 rounded-full", TEAM_DOT[team])} />
-        <span className="truncate">{t("guest.wedding.team", { name: names[team] })}</span>
-        {mine === team && <span className="sr-only">{t("guest.wedding.yourSide")}</span>}
-      </span>
-      <span className="flex items-center gap-1 text-[20px] font-bold text-ink tabular-nums">
-        <Heart className="size-4 fill-[#E2457E] text-[#E2457E]" aria-hidden />
-        {formatNumber(scores[team], locale)}
-      </span>
-    </div>
-  );
+  const total = scores.bride + scores.groom;
+  // Kept off the very ends so the heart never sits on a name.
+  const share = total === 0 ? 50 : Math.min(94, Math.max(6, (scores.bride / total) * 100));
   return (
-    <section aria-label={t("guest.wedding.scoreTitle")} className="wedding-glass flex items-stretch gap-1 rounded-[24px] p-1">
-      {side("bride")}
-      <span aria-hidden className="self-center font-[family-name:var(--font-cormorant)] text-sm text-ink-faint italic">vs</span>
-      {side("groom")}
-    </section>
+    <div className="flex flex-col gap-1.5 px-1.5">
+      <div
+        role="img"
+        aria-label={t("guest.wedding.scoreLabel", { bride: names.bride, brideHearts: scores.bride, groom: names.groom, groomHearts: scores.groom })}
+        className="relative h-1 rounded-full bg-[#C8A25A]"
+      >
+        <span className="absolute inset-y-0 left-0 rounded-l-full bg-[#A3185A] transition-[width] duration-700 ease-out" style={{ width: `${share}%` }} />
+        <span
+          className="absolute top-1/2 flex size-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgb(163_24_90/0.25)] transition-[left] duration-700 ease-out"
+          style={{ left: `${share}%` }}
+        >
+          <Heart className="size-3 fill-[#E2457E] text-[#E2457E]" aria-hidden />
+        </span>
+      </div>
+      <div aria-hidden className="flex justify-between font-[family-name:var(--font-cormorant)] text-[14px] text-ink-muted italic">
+        <span>{names.bride}</span>
+        <span>{names.groom}</span>
+      </div>
+    </div>
   );
 }
 
