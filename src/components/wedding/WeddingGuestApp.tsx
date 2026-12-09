@@ -10,6 +10,7 @@ import { useHearts } from "@/components/guest/useHearts";
 import { cn } from "@/components/ui";
 import type { PublicEvent } from "@/lib/events";
 import { formatNumber } from "@/lib/format";
+import { errorText } from "@/lib/i18n/errors";
 import { pluralSuffix } from "@/lib/i18n/plural";
 import type { PhotoDto } from "@/lib/photos";
 import type { WeddingHeaderData } from "@/lib/wedding";
@@ -251,12 +252,16 @@ function NameCard({ slug, initial, onDone }: { slug: string; initial: string; on
   const t = useT();
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // No skipping: a name that couldn't be saved keeps the guest here to try again.
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setFailed(false);
     const res = await fetch(`/api/e/${slug}/guest`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: value }) }).catch(() => null);
     setBusy(false);
-    onDone(res?.ok ? ((await res.json()) as { name: string }).name : null);
+    if (res?.ok) onDone(((await res.json()) as { name: string }).name);
+    else setFailed(true);
   }
   return (
     <form onSubmit={submit} className="wedding-glass mt-auto flex flex-col gap-3 rounded-[32px] px-5 pt-6 pb-4">
@@ -276,9 +281,11 @@ function NameCard({ slug, initial, onDone }: { slug: string; initial: string; on
       <button type="submit" disabled={busy} className="h-[54px] rounded-2xl bg-[#A3185A] text-[17px] font-semibold text-white shadow-[0_10px_24px_rgb(163_24_90/0.28)] disabled:opacity-70">
         {busy ? t("common.loading") : t("guest.nameSubmit")}
       </button>
-      <button type="button" onClick={() => onDone(null)} className="h-11 text-[15px] text-ink-muted">
-        {t("guest.wedding.nameSkip")}
-      </button>
+      {failed && (
+        <p role="alert" className="text-center text-sm font-medium text-danger">
+          {errorText(t, undefined)}
+        </p>
+      )}
       <p className="text-center text-[12.5px] leading-[1.45] text-ink-muted">{t("guest.wedding.nameHint")}</p>
     </form>
   );
