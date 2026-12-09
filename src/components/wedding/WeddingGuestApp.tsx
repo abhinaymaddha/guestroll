@@ -23,6 +23,8 @@ interface WeddingGuestAppProps {
   header: WeddingHeaderData;
   guestName: string | null;
   initialTeam: Team | null;
+  /** The side the scanned QR stands for, preselected until the guest picks. */
+  suggestedTeam?: Team | null;
   initialScores: TeamScores;
   initialPhotos: PhotoDto[];
   initialCursor: number | null;
@@ -39,7 +41,7 @@ type View = "all" | "mine";
  * album with hearts, the guest's own photos a tap away, and a floating button
  * to add more. Same data and endpoints as the stock GuestApp.
  */
-export function WeddingGuestApp({ event, header, guestName, initialTeam, initialScores, initialPhotos, initialCursor, closedReason, remaining: initialRemaining, spot }: WeddingGuestAppProps) {
+export function WeddingGuestApp({ event, header, guestName, initialTeam, suggestedTeam, initialScores, initialPhotos, initialCursor, closedReason, remaining: initialRemaining, spot }: WeddingGuestAppProps) {
   const t = useT();
   const locale = useLocale();
   const [name, setName] = useState(guestName);
@@ -152,7 +154,7 @@ export function WeddingGuestApp({ event, header, guestName, initialTeam, initial
           slug={event.slug}
           initial={name ?? ""}
           teams={teamsOn ? teamName : null}
-          initialTeam={team}
+          initialTeam={team ?? suggestedTeam ?? null}
           onDone={(value, picked) => {
             if (picked && picked !== team) {
               setTeam(picked);

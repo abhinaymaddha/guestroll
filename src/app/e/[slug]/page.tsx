@@ -34,7 +34,7 @@ import { weddingFontVars } from "@/components/wedding/fonts";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ at?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ at?: string; side?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -44,7 +44,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function GuestPage({ params, searchParams }: Props) {
-  const [{ slug }, { at }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { at, side }] = await Promise.all([params, searchParams]);
+  // Fork addition: each side's printed QR adds ?side=bride|groom to preselect it on the name step.
+  const suggestedTeam = side === "bride" || side === "groom" ? side : null;
   const event = SLUG_PATTERN.test(slug) ? getEventBySlug(slug) : undefined;
   if (!event) notFound();
 
@@ -85,6 +87,7 @@ export default async function GuestPage({ params, searchParams }: Props) {
                 header={weddingHeader(event)}
                 guestName={guest.name ?? null}
                 initialTeam={guest.teams?.[event.id] ?? null}
+                suggestedTeam={suggestedTeam}
                 initialScores={teamScores(event.id)}
                 initialPhotos={initialPhotos}
                 initialCursor={rows.length === 48 ? rows[rows.length - 1].createdAt : null}
