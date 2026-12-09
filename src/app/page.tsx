@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Brand } from "@/components/Brand";
 import { Showcase } from "@/components/home/Showcase";
 import { buttonClass } from "@/components/ui";
@@ -13,6 +14,10 @@ import { getTheme } from "@/lib/theme/server";
  * HOME_PAGE=minimal keeps only the name and the way in. Neither reads the database.
  */
 export default async function HomePage() {
+  // Fork addition: HOME_REDIRECT=/e/<slug> sends the root straight to one event
+  // (a temporary redirect, so pointing it elsewhere later isn't cached by browsers).
+  const target = process.env.HOME_REDIRECT?.trim();
+  if (target && target.startsWith("/") && !target.startsWith("//")) redirect(target);
   const t = await getT();
   if (config.homePage === "showcase") {
     const [locale, theme] = await Promise.all([getLocale(), getTheme()]);
