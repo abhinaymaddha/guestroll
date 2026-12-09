@@ -27,6 +27,8 @@ export interface GuestSession {
   booths?: Record<string, string>;
   /** Ids of the places (tables) whose QR code this phone scanned last, one per event, most recent last; see `rememberSpot`. */
   spots?: string[];
+  /** Fork addition: event id → the side this guest picked for the challenge. */
+  teams?: Record<string, "bride" | "groom">;
 }
 
 export interface ShareSession {

@@ -25,6 +25,7 @@ import { withReactions } from "@/lib/reactions";
 import { SLUG_PATTERN } from "@/lib/security/ids";
 import { currentSpot } from "@/lib/spots";
 import { weddingHeader, weddingSkin } from "@/lib/wedding";
+import { teamScores } from "@/lib/teams";
 import { WeddingBackdrop } from "@/components/wedding/WeddingBackdrop";
 import { WeddingGuestApp } from "@/components/wedding/WeddingGuestApp";
 import { WeddingHeader } from "@/components/wedding/WeddingHeader";
@@ -83,6 +84,8 @@ export default async function GuestPage({ params, searchParams }: Props) {
                 event={publicEvent}
                 header={weddingHeader(event)}
                 guestName={guest.name ?? null}
+                initialTeam={guest.teams?.[event.id] ?? null}
+                initialScores={teamScores(event.id)}
                 initialPhotos={initialPhotos}
                 initialCursor={rows.length === 48 ? rows[rows.length - 1].createdAt : null}
                 closedReason={state.open ? null : state.reason === "locked" ? "closed" : state.reason}

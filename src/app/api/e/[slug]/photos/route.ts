@@ -269,6 +269,7 @@ async function receiveVideo(
         challengeId,
         spotId: uploadSpotId(event, url.searchParams.get("at"), session),
         uploadKey,
+        team: session.teams?.[event.id] ?? null,
         ...captionFields(event, session, caption.caption),
       });
     } catch (error) {
@@ -309,6 +310,7 @@ async function store(
       // Checked again after the files are written: the place may have been deleted meanwhile.
       spotId: spotId && getSpot(event.id, spotId) ? spotId : null,
       uploadKey,
+      team: session.teams?.[event.id] ?? null,
       ...captionFields(event, session, caption),
       analysis: processed.analysis,
     });

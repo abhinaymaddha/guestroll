@@ -28,6 +28,8 @@ export interface PhotoDto {
   duplicateOf?: string | null;
   /** Admins only: the place (table) it was sent from, null for none. */
   spotId?: string | null;
+  /** Fork addition: the sender's side in the challenge, null without one. */
+  team?: "bride" | "groom" | null;
   /**
    * Hearts from guests, on visible photos only (see `withReactions`): for the
    * admins always, for guests while the event takes hearts. Never who.
@@ -62,6 +64,7 @@ export function toPhotoDto(photo: PhotoRow, viewer: Pick<Viewer, "admin" | "gues
     status: photo.status,
     mine,
     challengeId: photo.challengeId,
+    team: photo.team ?? null,
     ...(readable ? { caption: photo.caption! } : {}),
     // Admins get the state even without text: "removed" (hidden, no caption) is locked too.
     ...((admin && photo.captionStatus !== null) || (readable && mine) ? { captionStatus: photo.captionStatus! } : {}),
@@ -85,7 +88,8 @@ export function getPhoto(id: string): PhotoRow | undefined {
   return getDb().select().from(photos).where(eq(photos.id, id)).get();
 }
 
-type NewPhoto = Omit<PhotoRow, "downloads" | "createdAt" | "favorite" | "challengeId" | "spotId" | "sharpness" | "hash" | "duplicateOf" | "mediaType" | "durationMs" | "uploadKey" | "caption" | "captionStatus" | "captionByHost"> & {
+type NewPhoto = Omit<PhotoRow, "downloads" | "createdAt" | "favorite" | "challengeId" | "spotId" | "sharpness" | "hash" | "duplicateOf" | "mediaType" | "durationMs" | "uploadKey" | "caption" | "captionStatus" | "captionByHost" | "team"> & {
+  team?: PhotoRow["team"];
   uploadKey?: string | null;
   caption?: string | null;
   captionStatus?: PhotoRow["captionStatus"];

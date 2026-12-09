@@ -86,6 +86,8 @@ export interface GuestSummary {
   guestId: string;
   /** The name they gave, if the event asks for one. */
   name: string | null;
+  /** Fork addition: the side they picked for the challenge, if any. */
+  team: "bride" | "groom" | null;
   /** 1 for the first guest who uploaded, and so on: a label for guests without a name. */
   number: number;
   trusted: boolean;
@@ -108,6 +110,7 @@ export function listGuests(eventId: string): GuestSummary[] {
     .select({
       guestId: photos.guestId,
       name: max(photos.guestName),
+      team: max(photos.team),
       photos: count(),
       pending: sql<number>`sum(${photos.status} = 'pending')`,
       visible: sql<number>`sum(${photos.status} = 'visible')`,
@@ -136,6 +139,7 @@ export function listGuests(eventId: string): GuestSummary[] {
   const guests: GuestSummary[] = rows.map((r) => ({
     guestId: r.guestId,
     name: r.name?.trim() || null,
+    team: r.team ?? null,
     number: numberOf.get(r.guestId)!,
     trusted: trusted.has(r.guestId),
     photos: r.photos,
@@ -154,7 +158,7 @@ export function listGuests(eventId: string): GuestSummary[] {
   }));
   for (const guestId of trusted) {
     if (seen.has(guestId)) continue;
-    guests.push({ guestId, name: null, number: ++next, trusted: true, photos: 0, pending: 0, visible: 0, hidden: 0, lastAt: null, recent: [] });
+    guests.push({ guestId, name: null, team: null, number: ++next, trusted: true, photos: 0, pending: 0, visible: 0, hidden: 0, lastAt: null, recent: [] });
   }
   return guests.sort((a, b) => b.pending - a.pending || (b.lastAt ?? 0) - (a.lastAt ?? 0));
 }

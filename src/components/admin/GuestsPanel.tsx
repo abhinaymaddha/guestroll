@@ -79,6 +79,7 @@ export function GuestsPanel({ eventId, initial, preModeration }: { eventId: stri
                           {t("admin.guestsPanel.trusted")}
                         </Badge>
                       )}
+                      {g.team && <Badge>{t(g.team === "bride" ? "admin.guestsPanel.bride" : "admin.guestsPanel.groom")}</Badge>}
                       {g.pending > 0 && <Badge tone="accent">{t("admin.guestsPanel.pending", { n: g.pending })}</Badge>}
                     </p>
                     <p className="mt-0.5 text-sm text-ink-soft">

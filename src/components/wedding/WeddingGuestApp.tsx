@@ -13,6 +13,7 @@ import { formatNumber } from "@/lib/format";
 import { errorText } from "@/lib/i18n/errors";
 import { pluralSuffix } from "@/lib/i18n/plural";
 import type { PhotoDto } from "@/lib/photos";
+import type { Team, TeamScores } from "@/lib/teams";
 import type { WeddingHeaderData } from "@/lib/wedding";
 import { WeddingCapture } from "./WeddingCapture";
 import { WeddingHeader } from "./WeddingHeader";
@@ -21,6 +22,8 @@ interface WeddingGuestAppProps {
   event: PublicEvent;
   header: WeddingHeaderData;
   guestName: string | null;
+  initialTeam: Team | null;
+  initialScores: TeamScores;
   initialPhotos: PhotoDto[];
   initialCursor: number | null;
   closedReason: "closed" | "quota" | null;
@@ -36,10 +39,15 @@ type View = "all" | "mine";
  * album with hearts, the guest's own photos a tap away, and a floating button
  * to add more. Same data and endpoints as the stock GuestApp.
  */
-export function WeddingGuestApp({ event, header, guestName, initialPhotos, initialCursor, closedReason, remaining: initialRemaining, spot }: WeddingGuestAppProps) {
+export function WeddingGuestApp({ event, header, guestName, initialTeam, initialScores, initialPhotos, initialCursor, closedReason, remaining: initialRemaining, spot }: WeddingGuestAppProps) {
   const t = useT();
   const locale = useLocale();
   const [name, setName] = useState(guestName);
+  // The side challenge runs when the event's name holds two names ("Shivani & Abhinay"): bride first.
+  const teamsOn = header.names.length >= 2;
+  const teamName = { bride: header.names[0], groom: header.names[1] ?? "" };
+  const [team, setTeam] = useState(initialTeam);
+  const [scores, setScores] = useState(initialScores);
   const [askName, setAskName] = useState(false);
   const [photos, setPhotos] = useState(initialPhotos);
   const [cursor, setCursor] = useState(initialCursor);
@@ -54,14 +62,30 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
   }, [spot, event.slug]);
 
   useEffect(() => {
-    if (!event.askGuestName || guestName) return;
+    const needsName = event.askGuestName && !guestName;
+    const needsTeam = teamsOn && !initialTeam;
+    if (!needsName && !needsTeam) return;
     let skipped = false;
     try {
-      skipped = localStorage.getItem(skipKey(event.slug)) === "1";
+      skipped = !needsTeam && localStorage.getItem(skipKey(event.slug)) === "1";
     } catch {}
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after mount
     if (!skipped) setAskName(true);
-  }, [event.askGuestName, event.slug, guestName]);
+  }, [event.askGuestName, event.slug, guestName, teamsOn, initialTeam]);
+
+  // The score: on load, every 20 s while the page is open, and right after a heart.
+  const refreshScores = useCallback(async () => {
+    if (!teamsOn) return;
+    const res = await fetch(`/api/e/${event.slug}/teams`, { cache: "no-store" }).catch(() => null);
+    if (res?.ok) setScores(((await res.json()) as { scores: TeamScores }).scores);
+  }, [teamsOn, event.slug]);
+  useEffect(() => {
+    if (!teamsOn) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refreshScores();
+    }, 20_000);
+    return () => clearInterval(timer);
+  }, [teamsOn, refreshScores]);
 
   const fetchPage = useCallback(
     async (scope: View, before: number | null) => {
@@ -100,7 +124,8 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
     const apply = (list: PhotoDto[]) => list.map((p) => (p.id === id ? { ...p, ...change } : p));
     setPhotos(apply);
     setAlbum((a) => (a ? { ...a, photos: apply(a.photos) } : a));
-  }, []);
+    if ("reactions" in change) void refreshScores();
+  }, [refreshScores]);
   const hearts = useHearts(event.slug, patchPhoto, t);
 
   const merge = (list: PhotoDto[], more: PhotoDto[]) => [...list, ...more.filter((p) => !list.some((q) => q.id === p.id))];
@@ -126,7 +151,17 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
         <NameCard
           slug={event.slug}
           initial={name ?? ""}
-          onDone={(value) => {
+          teams={teamsOn ? teamName : null}
+          initialTeam={team}
+          onDone={(value, picked) => {
+            if (picked && picked !== team) {
+              setTeam(picked);
+              // Their photos moved with them: the lists and the score follow.
+              const mark = (list: PhotoDto[]) => list.map((p) => (p.mine ? { ...p, team: picked } : p));
+              setPhotos(mark);
+              setAlbum((a) => (a ? { ...a, photos: mark(a.photos) } : a));
+              void refreshScores();
+            }
             if (value) setName(value);
             else
               try {
@@ -148,6 +183,8 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
     <>
       <WeddingHeader data={header} />
       <div className="flex flex-col gap-4 pb-28">
+        {teamsOn && event.reactions && <Scoreboard names={teamName} scores={scores} mine={team} />}
+
         {event.albumShared && (
           <div role="tablist" aria-label={t("guest.wedding.album")} className="wedding-glass sticky top-2 z-20 grid grid-cols-2 gap-1 rounded-full p-1">
             <button type="button" role="tab" aria-selected={view === "all"} onClick={() => setView("all")} className={tab("all")}>
@@ -160,9 +197,19 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
           </div>
         )}
 
-        {view === "mine" && event.askGuestName && name && (
+        {view === "mine" && ((event.askGuestName && name) || (teamsOn && team)) && (
           <p className="mx-1 text-[13px] text-ink-muted">
-            {t("guest.wedding.sharingAs")} <strong className="text-ink">{name}</strong> ·{" "}
+            {t("guest.wedding.sharingAs")} {name && <strong className="text-ink">{name}</strong>}
+            {teamsOn && team && (
+              <>
+                {name && " · "}
+                <span className="inline-flex items-center gap-1">
+                  <span aria-hidden className={cn("size-2 rounded-full", TEAM_DOT[team])} />
+                  {t("guest.wedding.side", { name: teamName[team] })}
+                </span>
+              </>
+            )}{" "}
+            ·{" "}
             <button type="button" onClick={() => setAskName(true)} className="font-medium text-[#A3185A] underline underline-offset-2">
               {t("guest.changeName")}
             </button>
@@ -179,6 +226,7 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
           <ul role="list" className="grid grid-cols-3 gap-1 overflow-hidden rounded-[22px]">
             {shown.map((photo, index) => (
               <li key={photo.id} className="relative aspect-square bg-[#f6e9e6]">
+                {photo.team && <span aria-hidden className={cn("pointer-events-none absolute inset-0 z-[1]", TEAM_RING[photo.team])} />}
                 <button type="button" onClick={() => setOpen(index)} aria-label={photo.guestName ?? t("admin.anonymous")} className="block size-full focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#A3185A]">
                   <img src={mediaUrl(photo.id, "thumb")} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
                 </button>
@@ -248,20 +296,70 @@ export function WeddingGuestApp({ event, header, guestName, initialPhotos, initi
   );
 }
 
-function NameCard({ slug, initial, onDone }: { slug: string; initial: string; onDone: (name: string | null) => void }) {
+const TEAM_RING: Record<Team, string> = {
+  bride: "ring-[3px] ring-inset ring-[#A3185A]",
+  groom: "ring-[3px] ring-inset ring-[#C8A25A]",
+};
+const TEAM_DOT: Record<Team, string> = { bride: "bg-[#A3185A]", groom: "bg-[#C8A25A]" };
+
+/** Fork addition: hearts each side's photos received, the leader first in weight. */
+function Scoreboard({ names, scores, mine }: { names: Record<Team, string>; scores: TeamScores; mine: Team | null }) {
+  const t = useT();
+  const locale = useLocale();
+  const lead: Team | null = scores.bride === scores.groom ? null : scores.bride > scores.groom ? "bride" : "groom";
+  const side = (team: Team) => (
+    <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-[20px] px-2 py-2", lead === team && "bg-white/80 shadow-[0_2px_10px_rgb(163_24_90/0.12)]")}>
+      <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
+        <span aria-hidden className={cn("size-2.5 rounded-full", TEAM_DOT[team])} />
+        <span className="truncate">{t("guest.wedding.team", { name: names[team] })}</span>
+        {mine === team && <span className="sr-only">{t("guest.wedding.yourSide")}</span>}
+      </span>
+      <span className="flex items-center gap-1 text-[20px] font-bold text-ink tabular-nums">
+        <Heart className="size-4 fill-[#E2457E] text-[#E2457E]" aria-hidden />
+        {formatNumber(scores[team], locale)}
+      </span>
+    </div>
+  );
+  return (
+    <section aria-label={t("guest.wedding.scoreTitle")} className="wedding-glass flex items-stretch gap-1 rounded-[24px] p-1">
+      {side("bride")}
+      <span aria-hidden className="self-center font-[family-name:var(--font-cormorant)] text-sm text-ink-faint italic">vs</span>
+      {side("groom")}
+    </section>
+  );
+}
+
+function NameCard({
+  slug,
+  initial,
+  teams,
+  initialTeam,
+  onDone,
+}: {
+  slug: string;
+  initial: string;
+  teams: Record<Team, string> | null;
+  initialTeam: Team | null;
+  onDone: (name: string | null, team: Team | null) => void;
+}) {
   const t = useT();
   const [value, setValue] = useState(initial);
+  const [team, setTeam] = useState<Team | null>(initialTeam);
+  const [missingTeam, setMissingTeam] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // No skipping: a name that couldn't be saved keeps the guest here to try again.
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (teams && !team) return setMissingTeam(true);
     setBusy(true);
     setFailed(false);
-    const res = await fetch(`/api/e/${slug}/guest`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: value }) }).catch(() => null);
+    const res = await fetch(`/api/e/${slug}/guest`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: value, team }) }).catch(() => null);
     setBusy(false);
-    if (res?.ok) onDone(((await res.json()) as { name: string }).name);
-    else setFailed(true);
+    if (res?.ok) {
+      const saved = (await res.json()) as { name: string; team: Team | null };
+      onDone(saved.name, saved.team);
+    } else setFailed(true);
   }
   return (
     <form onSubmit={submit} className="wedding-glass mt-auto flex flex-col gap-3 rounded-[32px] px-5 pt-6 pb-4">
@@ -278,6 +376,36 @@ function NameCard({ slug, initial, onDone }: { slug: string; initial: string; on
         required
         className="h-[54px] rounded-2xl border border-[#A3185A]/20 bg-white/75 px-[18px] text-[17px] text-ink outline-[#A3185A] placeholder:text-ink-faint"
       />
+      {teams && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 w-full text-center text-[15px] font-medium text-ink-soft">{t("guest.wedding.pickSide")}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(["bride", "groom"] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                aria-pressed={team === side}
+                onClick={() => {
+                  setTeam(side);
+                  setMissingTeam(false);
+                }}
+                className={cn(
+                  "flex h-[54px] items-center justify-center gap-2 rounded-2xl border px-2 text-[15px] font-semibold transition-colors",
+                  team === side ? (side === "bride" ? "border-[#A3185A] bg-[#A3185A] text-white" : "border-[#B08A3E] bg-[#C8A25A] text-[#3B1F2B]") : "border-[#A3185A]/20 bg-white/75 text-ink",
+                )}
+              >
+                <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", team === side ? "bg-white" : TEAM_DOT[side])} />
+                <span className="truncate">{t("guest.wedding.side", { name: teams[side] })}</span>
+              </button>
+            ))}
+          </div>
+          {missingTeam && (
+            <p role="alert" className="text-center text-sm font-medium text-danger">
+              {t("guest.wedding.pickSideFirst")}
+            </p>
+          )}
+        </fieldset>
+      )}
       <button type="submit" disabled={busy} className="h-[54px] rounded-2xl bg-[#A3185A] text-[17px] font-semibold text-white shadow-[0_10px_24px_rgb(163_24_90/0.28)] disabled:opacity-70">
         {busy ? t("common.loading") : t("guest.nameSubmit")}
       </button>
